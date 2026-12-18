@@ -26,7 +26,18 @@ function ball(parent,name,pos,scale,material){const m=new THREE.Mesh(new THREE.S
 function capsule(parent,name,a,b,r,material){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),10),material);m.position.copy(A.add(B).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());parent.add(m);return m}
 const torso=new THREE.Group();torso.position.y=2.35;root.add(torso);parts.torso=torso;ball(torso,null,[0,0,0],[.48,.65,.27],shirt);const waist=new THREE.Group();waist.position.y=-.55;torso.add(waist);parts.waist=waist;ball(waist,null,[0,0,0],[.39,.25,.25],pants);
 const neck=new THREE.Group();neck.position.y=.67;torso.add(neck);parts.neck=neck;ball(neck,null,[0,.12,0],[.14,.22,.14],skin);
-const head=new THREE.Group();head.position.y=.98;neck.add(head);parts.head=head;ball(head,null,[0,.05,0],[.38,.49,.34],skin);ball(head,null,[0,.39,-.015],[.4,.25,.35],hair);ball(head,null,[-.34,.13,0],[.09,.36,.3],hair);ball(head,null,[.34,.13,0],[.09,.36,.3],hair);ball(head,null,[-.14,.12,.292],[.045,.055,.025],eye);ball(head,null,[.14,.12,.292],[.045,.055,.025],eye);ball(head,null,[0,-.02,.33],[.04,.065,.035],skin);
+const head=new THREE.Group();head.position.y=.98;neck.add(head);parts.head=head;ball(head,null,[0,.05,0],[.38,.49,.34],skin);
+ball(head,null,[0,.39,-.015],[.4,.25,.35],hair);
+ball(head,null,[-.34,.13,0],[.09,.36,.3],hair);ball(head,null,[.34,.13,0],[.09,.36,.3],hair);
+ball(head,null,[0,.23,.285],[.34,.24,.095],hair);
+ball(head,null,[-.12,.16,.302],[.105,.075,.035],white);ball(head,null,[.12,.16,.302],[.105,.075,.035],white);
+ball(head,null,[-.12,.16,.334],[.047,.052,.018],eye);ball(head,null,[.12,.16,.334],[.047,.052,.018],eye);
+ball(head,null,[-.12,.16,.35],[.018,.021,.01],white);ball(head,null,[.12,.16,.35],[.018,.021,.01],white);
+ball(head,null,[-.12,.265,.3],[.12,.025,.025],hair);ball(head,null,[.12,.265,.3],[.12,.025,.025],hair);
+ball(head,null,[0,.015,.345],[.045,.075,.045],skin);ball(head,null,[0,-.045,.37],[.07,.018,.018],mat('#b95e70'));
+ball(head,null,[0,-.085,.345],[.105,.025,.02],mat('#c96f7d'));
+ball(head,null,[-.39,.02,.015],[.07,.11,.07],skin);ball(head,null,[.39,.02,.015],[.07,.11,.07],skin);
+ball(head,null,[0,.52,-.12],[.22,.34,.2],hair);ball(head,null,[-.2,.48,-.22],[.16,.34,.14],hair);ball(head,null,[.2,.48,-.22],[.16,.34,.14],hair);
 for(const s of [-1,1]){ball(head,null,[s*.14,.13,.315],[.018,.02,.012],white)}
 function limb(name,parent,pos,len,r,material){const pivot=new THREE.Group();pivot.position.set(...pos);parent.add(pivot);parts[name]=pivot;const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r*.78,r,len,10),material);mesh.position.y=-len/2;pivot.add(mesh);ball(pivot,null,[0,-len,0],[r,r,r],skin);return pivot}
 const arms={};for(const s of [-1,1]){const side=s<0?'left':'right';const arm=limb(side+'Arm',torso,[s*.53,.48,0],.65,.15,shirt);arms[side]=arm;const fore=limb(side+'Forearm',arm,[0,-.62,0],.58,.105,skin);const hand=new THREE.Group();hand.position.y=-.59;fore.add(hand);parts[side+'Hand']=hand;ball(hand,null,[0,-.04,0],[.13,.17,.08],skin);for(let f=0;f<5;f++){const spread=(f-2)*.055;const finger=new THREE.Group();finger.position.set(spread,-.12,.015);hand.add(finger);capsule(finger,null,[0,0,0],[spread*.15,-.16,0],.027,skin);capsule(finger,null,[spread*.15,-.16,0],[spread*.25,-.29,0],.022,skin);hand.userData.fingers??=[];hand.userData.fingers.push(finger)}}
