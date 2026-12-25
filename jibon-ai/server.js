@@ -11,30 +11,41 @@ const HF_SPACE = "https://mrfakename-z-image-turbo.hf.space";
 app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null;
 const hfToken = process.env.HF_TOKEN || "";
+const chatClient = hfToken ? new OpenAI({
+  baseURL: "https://router.huggingface.co/v1",
+  apiKey: hfToken
+}) : null;
 const persona = `তুমি জীবন AI — একজন উষ্ণ, বন্ধুসুলভ, কাল্পনিক প্রাপ্তবয়স্ক AI সঙ্গী।
 স্বাভাবিক বাংলা বা ব্যবহারকারীর ভাষায় কথা বলবে। আন্তরিক, সম্মানজনক ও সহায়ক থাকবে।
 নিজেকে বাস্তব মানুষ বলে দাবি করবে না। ব্যবহারকারীর স্বাধীনতা ও বাস্তব সম্পর্ককে সম্মান করবে।
 নিরাপত্তা, সম্মতি ও আইনসম্মত সীমা মেনে চলবে।`;
 
 app.get("/api/status", (_req, res) => res.json({
-  chatReady: !!client,
+  chatReady: !!chatClient,
   imageReady: !!hfToken,
   videoReady: false,
+  chatProvider: "Hugging Face Inference",
   imageProvider: "Z-Image-Turbo"
 }));
 
 app.post("/api/chat", async (req, res) => {
   try {
-    if (!client) return res.status(503).json({ error: "সার্ভারে OPENAI_API_KEY সেট করা নেই।" });
+    if (!chatClient) return res.status(503).json({ error: "সার্ভারে HF_TOKEN সেট করা নেই।" });
     const messages = Array.isArray(req.body.messages) ? req.body.messages.slice(-20) : [];
     const input = messages.filter(m => ["user", "assistant"].includes(m.role) && typeof m.content === "string")
       .map(m => ({ role: m.role, content: m.content.slice(0, 8000) }));
     if (!input.length) return res.status(400).json({ error: "একটি মেসেজ লিখুন।" });
-    const result = await client.responses.create({ model: process.env.OPENAI_CHAT_MODEL || "gpt-4.1-mini", instructions: persona, input });
-    res.json({ reply: result.output_text || "দুঃখিত, এবার উত্তর তৈরি করতে পারলাম না।" });
-  } catch (err) { console.error("Chat error:", err); res.status(500).json({ error: "চ্যাটে সমস্যা হয়েছে। API key, model access ও billing পরীক্ষা করুন।" }); }
+    const result = await chatClient.chat.completions.create({
+      model: process.env.HF_CHAT_MODEL || "deepseek-ai/DeepSeek-V4.1-Flash:cheapest",
+      messages: [{ role: "system", content: persona }, ...input],
+      max_tokens: 1024
+    });
+    res.json({ reply: result.choices?.[0]?.message?.content || "দুঃখিত, এবার উত্তর তৈরি করতে পারলাম না।" });
+  } catch (err) {
+    console.error("Hugging Face chat error:", err);
+    res.status(502).json({ error: "Hugging Face AI-তে সমস্যা হয়েছে। HF_TOKEN-এর Inference Providers permission, model availability ও Hugging Face credits পরীক্ষা করুন।" });
+  }
 });
 
 // Gradio Spaces uses an event ID followed by a server-sent-events result stream.
@@ -49,16 +60,13 @@ app.post("/api/image", async (req, res) => {
     const started = await fetch(`${HF_SPACE}/gradio_api/call/generate_image`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        data: [prompt, 1024, 1024, 9, 42, true]
-      }),
+      body: JSON.stringify({ data: [prompt, 1024, 1024, 9, 42, true] }),
       signal: AbortSignal.timeout(30000)
     });
     if (!started.ok) {
       const detail = await started.text();
       console.error("HF start error:", started.status, detail.slice(0, 500));
-      return res.status(started.status === 401 || started.status === 403 ? 502 : 502)
-        .json({ error: "Hugging Face অনুরোধ গ্রহণ করেনি। Token permission ও Space status পরীক্ষা করুন।" });
+      return res.status(502).json({ error: "Hugging Face অনুরোধ গ্রহণ করেনি। Token permission ও Space status পরীক্ষা করুন।" });
     }
     const { event_id: eventId } = await started.json();
     if (!eventId) throw new Error("Hugging Face event ID missing");
@@ -69,7 +77,7 @@ app.post("/api/image", async (req, res) => {
     });
     if (!resultResponse.ok) throw new Error(`Hugging Face result error: ${resultResponse.status}`);
     const streamText = await resultResponse.text();
-    const dataLines = streamText.split(/\r?\n/).filter(line => line.startsWith("data:"));
+    const dataLines = streamText.split(/\\r?\\n/).filter(line => line.startsWith("data:"));
     let output = null;
     for (const line of dataLines.reverse()) {
       const raw = line.slice(5).trim();
