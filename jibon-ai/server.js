@@ -92,7 +92,9 @@ app.post("/api/chat", async (req, res) => {
       failures.push(p.name + ": empty response");
     } catch (err) {
       console.error("Chat provider failed:", p.id, err?.message);
-      const status = err?.status || err?.statusCode || "";\n      const detail = status === 402 ? "Billing/ক্রেডিট প্রয়োজন" : status === 429 ? "ক্রেডিট বা rate limit শেষ" : status === 401 || status === 403 ? "API Key বা permission সমস্যা" : "মডেল/সার্ভার সংযোগ সমস্যা";\n      failures.push(p.name + ": " + detail);
+      const status = err?.status || err?.statusCode || "";
+      const detail = status === 402 ? "Billing/ক্রেডিট প্রয়োজন" : status === 429 ? "ক্রেডিট বা rate limit শেষ" : status === 401 || status === 403 ? "API Key বা permission সমস্যা" : "মডেল/সার্ভার সংযোগ সমস্যা";
+      failures.push(p.name + ": " + detail);
     }
   }
   res.status(502).json({ error: "সব সক্রিয় Chat API ব্যর্থ হয়েছে। নিচে কারণ দেখুন।", failedProviders: failures });
