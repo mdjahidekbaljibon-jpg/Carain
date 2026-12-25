@@ -17,7 +17,7 @@ const persona = `তুমি জীবন AI — একজন উষ্ণ, ব
 নিরাপত্তা, সম্মতি ও আইনসম্মত সীমা মেনে চলবে।`;
 
 const providers = [
-  { id: "gemini", name: "Google Gemini", env: "GEMINI_API_KEY", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", modelEnv: "GEMINI_CHAT_MODEL", defaultModel: "gemini-2.5-flash", priority: 1 },
+  { id: "gemini", name: "Google Gemini", env: "GEMINI_API_KEY", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", modelEnv: "GEMINI_CHAT_MODEL", defaultModel: "gemini-3.8-flash", priority: 1 },
   { id: "groq", name: "Groq", env: "GROQ_API_KEY", baseURL: "https://api.groq.com/openai/v1", modelEnv: "GROQ_CHAT_MODEL", defaultModel: "llama-3.3-70b-versatile", priority: 2 },
   { id: "cerebras", name: "Cerebras", env: "CEREBRAS_API_KEY", baseURL: "https://api.cerebras.ai/v1", modelEnv: "CEREBRAS_CHAT_MODEL", defaultModel: "llama-3.3-70b", priority: 3 },
   { id: "openrouter", name: "OpenRouter (All-in-One)", env: "OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", modelEnv: "OPENROUTER_CHAT_MODEL", defaultModel: "openrouter/auto", priority: 4 },
