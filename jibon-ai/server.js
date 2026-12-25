@@ -46,16 +46,11 @@ app.post("/api/image", async (req, res) => {
     if (prompt.length > 3000) return res.status(400).json({ error: "প্রম্পট ৩০০০ অক্ষরের মধ্যে রাখুন।" });
 
     const headers = { "Content-Type": "application/json", "X-HF-Authorization": `Bearer ${hfToken}` };
-    const started = await fetch(`${HF_SPACE}/gradio_api/call/v2/generate_image`, {
+    const started = await fetch(`${HF_SPACE}/gradio_api/call/generate_image`, {
       method: "POST",
       headers,
       body: JSON.stringify({
-        prompt,
-        height: 1024,
-        width: 1024,
-        num_inference_steps: 9,
-        seed: 42,
-        randomize_seed: true
+        data: [prompt, 1024, 1024, 9, 42, true]
       }),
       signal: AbortSignal.timeout(30000)
     });
@@ -74,7 +69,7 @@ app.post("/api/image", async (req, res) => {
     });
     if (!resultResponse.ok) throw new Error(`Hugging Face result error: ${resultResponse.status}`);
     const streamText = await resultResponse.text();
-    const dataLines = streamText.split(/\\r?\\n/).filter(line => line.startsWith("data:"));
+    const dataLines = streamText.split(/\r?\n/).filter(line => line.startsWith("data:"));
     let output = null;
     for (const line of dataLines.reverse()) {
       const raw = line.slice(5).trim();
