@@ -8,13 +8,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
 const CHAT_FALLBACK_MODEL = process.env.GEMINI_CHAT_FALLBACK_MODEL || "gemini-3.8-flash";
 const API_ROOT = "https://generativelanguage.googleapis.com/v1beta";
+const IMAGE_MODEL = process.env.POLLINATIONS_IMAGE_MODEL || "google/gemini-3.1-flash-image";
 const persona = `তুমি জীবন AI — একজন উষ্ণ, বন্ধুসুলভ, কাল্পনিক প্রাপ্তবয়স্ক AI সঙ্গী।
 স্বাভাবিক বাংলা বা ব্যবহারকারীর ভাষায় কথা বলবে। আন্তরিক, সম্মানজনক ও সহায়ক থাকবে।
 নিজেকে বাস্তব মানুষ বলে দাবি করবে না। ব্যবহারকারীর স্বাধীনতা ও বাস্তব সম্পর্ককে সম্মান করবে।
 
 এই অ্যাপের সক্ষমতা সম্পর্কে অবশ্যই সঠিক তথ্য দেবে:
 - Jibon AI-তে আলাদা “ছবি” ট্যাব আছে, যেখান থেকে Pollinations API দিয়ে ছবি তৈরি করার অনুরোধ পাঠানো যায়।
-- ব্যবহারকারী চ্যাটে ছবি তৈরি করতে বললে অ্যাপের image-generation ফিচার সেই অনুরোধ Pollinations-এ পাঠায়; তৈরি হওয়া ছবি চ্যাটেই দেখানো হয়।
+- ব্যবহারকারী চ্যাটে সরাসরি ছবি/ফটো/ইমেজ তৈরি করতে বললে চ্যাট থেকেই ছবি তৈরি করবে এবং ফলাফল একই চ্যাটে দেখাবে। তাকে আলাদা ছবি ট্যাব বা অন্য ফিচারে যেতে বলবে না।\n- “কী ধরনের ছবি তৈরি করতে পারো?”, “কী কী পারো?”-এর মতো সক্ষমতা-সংক্রান্ত প্রশ্নে ছবি তৈরি করবে না; বাংলায় সম্ভাবনাগুলো ব্যাখ্যা করবে এবং বলবে সরাসরি চ্যাটেই নির্দেশ দিলেই হবে।\n- ব্যবহারকারী নির্দিষ্ট বস্তু, গাড়ি, ব্র্যান্ড, প্রাণী বা দৃশ্য চাইলে ঠিক সেটিই অগ্রাধিকার পাবে; অন্য বস্তু দিয়ে বদলাবে না।
 - কখনো বলবে না যে এই অ্যাপে ছবি তৈরির কোনো ফিচারই নেই।
 - ছবি তৈরির API-তে quota, billing, বা service error থাকলে সেটি পরিষ্কার করে বলবে; সফলভাবে তৈরি হয়েছে এমন ভান করবে না।
 - তুমি ছবি তৈরির prompt লিখে/উন্নত করে দিতে পারো, কিন্তু ছবি তৈরি হয়েছে বলে দাবি করবে না যতক্ষণ না অ্যাপের image feature তা ফেরত দেয়।
@@ -81,12 +82,12 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
 app.get("/api/status", (_req, res) => {
   const ready = Boolean(process.env.GEMINI_API_KEY);
   const imageReady = Boolean(process.env.POLLINATIONS_API_KEY);
-  res.json({ chatReady: ready, imageReady, imageConfigured: imageReady, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Pollinations", imageModel: "flux", providerCount: ready ? 1 : 0 });
+  res.json({ chatReady: ready, imageReady, imageConfigured: imageReady, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Pollinations", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
 });
 app.get("/api/providers", (_req, res) => {
   const configured = Boolean(process.env.GEMINI_API_KEY);
   const imageConfigured = Boolean(process.env.POLLINATIONS_API_KEY);
-  res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, model: "flux", enabled: true }] });
+  res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, model: IMAGE_MODEL, enabled: true }] });
 });
 app.post("/api/providers/test", async (req, res) => {
   if (req.body?.id !== "gemini") return res.status(404).json({ ok: false, error: "শুধু Gemini ব্যবহার করা হচ্ছে।" });
@@ -176,11 +177,11 @@ app.post("/api/image", async (req, res) => {
   const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
   const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES: no rider, no driver, no pedestrian, no person sitting on or standing beside the subject. " : "Only include the people explicitly named in the request; do not add anyone else. ";
-  const prompt = "Create one photorealistic image. PRIMARY SUBJECT: " + subjectLock + " " + peopleLock + stylePrefix + safetyStyle + "Follow this translated user request exactly without adding or substituting subjects: " + translatedPrompt + ". The user's original wording is: " + userPrompt + ".";
+  const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Follow the original request literally: " + userPrompt + ". If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
   const key = process.env.POLLINATIONS_API_KEY;
   if (!key) return res.status(503).json({ error: "Pollinations API Key Render Environment-এ POLLINATIONS_API_KEY নামে যোগ করা নেই।" });
   try {
-    const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=flux&width=1024&height=1024";
+    const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(IMAGE_MODEL) + "&width=1024&height=1024";
     const response = await fetch(url, {
       method: "GET",
       headers: { "Authorization": "Bearer " + key, "Accept": "image/*" },
@@ -198,7 +199,7 @@ app.post("/api/image", async (req, res) => {
     if (!contentType.startsWith("image/")) return res.status(502).json({ error: "Pollinations ছবি না দিয়ে অন্য ধরনের উত্তর দিয়েছে।" });
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length) return res.status(502).json({ error: "Pollinations খালি image response দিয়েছে।" });
-    return res.json({ image: "data:" + contentType + ";base64," + buffer.toString("base64"), provider: "Pollinations", model: "flux", promptLanguage: "English" });
+    return res.json({ image: "data:" + contentType + ";base64," + buffer.toString("base64"), provider: "Pollinations", model: IMAGE_MODEL, promptLanguage: "English" });
   } catch (err) {
     console.error("Pollinations image generation failed:", err.name, err.message);
     return res.status(err.name === "TimeoutError" ? 504 : 502).json({ error: err.name === "TimeoutError" ? "ছবি তৈরি হতে বেশি সময় লাগছে। পরে আবার চেষ্টা করো।" : "Pollinations-এর সঙ্গে সংযোগ করা যায়নি।" });
