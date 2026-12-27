@@ -214,7 +214,7 @@ app.post("/api/image", async (req, res) => {
       const entry = imageKeys[keyIndex];
       let catalogResponse;
       try {
-        catalogResponse = await fetch("https://gen.pollinations.ai/image/models?free=true&limit=100", {
+        catalogResponse = await fetch("https://gen.pollinations.ai/models?category=image&free=true&limit=100", {
           headers: { "Authorization": "Bearer " + entry.key, "Accept": "application/json" },
           signal: AbortSignal.timeout(20000)
         });
@@ -226,12 +226,12 @@ app.post("/api/image", async (req, res) => {
         continue;
       }
       const data = await catalogResponse.json().catch(() => ({}));
-      const catalog = Array.isArray(data) ? data : Array.isArray(data.models) ? data.models : Array.isArray(data.data) ? data.data : [];
+      const catalog = Array.isArray(data) ? data : Array.isArray(data.models) ? data.models : Array.isArray(data.data) ? data.data : Array.isArray(data.items) ? data.items : [];
       const models = catalog.filter(m => {
         const id = m?.id || m?.name || m?.model;
         const mods = m?.output_modalities || m?.outputModalities || m?.modalities || [];
-        const category = String(m?.category || m?.type || "").toLowerCase();
-        const image = (Array.isArray(mods) && mods.includes("image")) || category === "image" || String(m?.endpoint || "").includes("/image");
+        const category = String(m?.category || m?.type || m?.modality || "").toLowerCase();
+        const image = (Array.isArray(mods) && mods.includes("image")) || (typeof mods === "string" && mods.toLowerCase().includes("image")) || category === "image" || String(m?.endpoint || "").includes("/image") || (Array.isArray(m?.supported_endpoints) && m.supported_endpoints.some(e => String(e).includes("/image")));
         const videoOnly = Array.isArray(mods) && mods.includes("video") && !mods.includes("image");
         return id && !triedModels.has(id) && image && !videoOnly;
       });
