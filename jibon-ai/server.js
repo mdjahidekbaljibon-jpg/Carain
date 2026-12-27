@@ -110,6 +110,8 @@ app.post("/api/chat", async (req, res) => {
 });
 app.post("/api/image", async (req, res) => {
   const prompt = String(req.body?.prompt || "").trim();
+  const profileName = String(req.body?.profileName || "জীবন").trim().slice(0, 50);
+  const reference = req.body?.referenceImage && typeof req.body.referenceImage.data === "string" ? req.body.referenceImage : null;
   if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (prompt.length > 3000) return res.status(400).json({ error: "প্রম্পট ৩০০০ অক্ষরের মধ্যে রাখুন।" });
   if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: "ছবি তৈরির জন্য GEMINI_API_KEY Render Environment-এ যোগ করতে হবে।" });
@@ -118,7 +120,10 @@ app.post("/api/image", async (req, res) => {
       method: "POST",
       headers: geminiHeaders(),
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: [{ role: "user", parts: [
+          { text: `চরিত্রের নাম: ${profileName}. ${reference ? "সংযুক্ত রেফারেন্স ছবির একই ব্যক্তির মুখের গঠন, চোখ, নাক, ঠোঁট, চুল, শরীরের গঠন ও সামগ্রিক পরিচিত চেহারা যতটা সম্ভব অপরিবর্তিত রাখবে। রেফারেন্স ছবিটি শুধু পরিচয়/চেহারার গাইড; চূড়ান্ত ছবিতে রেফারেন্স ছবিটি নিজে, কোলাজ, ইনসেট, ওয়াটারমার্ক বা ফ্রেম হিসেবে দেখাবে না। পোশাক, পোজ, ব্যাকগ্রাউন্ড ও আলো প্রম্পট অনুযায়ী বদলাতে পারো।" : ""}\n${prompt}` },
+          ...(reference ? [{ inlineData: { mimeType: reference.mimeType || "image/jpeg", data: reference.data } }] : [])
+        ] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } }
       }),
       signal: AbortSignal.timeout(150000)
