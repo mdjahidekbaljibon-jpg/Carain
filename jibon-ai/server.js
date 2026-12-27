@@ -197,10 +197,10 @@ app.post("/api/image", async (req, res) => {
   const asksCar = /(\b(car|cars|automobile|sedan|suv|bmw)\b|গাড়ি|গাড়ি|কার)/i.test(userPrompt);
   const asksBicycle = /(\b(bicycle|cycle)\b|সাইকেল)/i.test(userPrompt);
   const asksMotorcycle = /(\b(motorcycle|motorbike)\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(userPrompt) && !asksCar && !asksBicycle;
-  const asksExplicitPerson = /(\\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\\b|মানুষ|মানুষের ছবি|একজন মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
+  const asksExplicitPerson = /(\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\b|মানুষ|মানুষের ছবি|একজন মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
 
   let subjectLock = "Reproduce the exact main subject stated by the user. Do not substitute a different subject.";
-  if (asksCar) subjectLock = "MAIN SUBJECT MUST BE A PASSENGER CAR" + (/\\bbmw\\b/i.test(userPrompt) ? ", specifically a BMW car" : "") + ". It must visibly have a car body and four wheels. It is NOT a motorcycle, motorbike, bicycle, cycle, or scooter.";
+  if (asksCar) subjectLock = "MAIN SUBJECT MUST BE A PASSENGER CAR" + (/\bbmw\b/i.test(userPrompt) ? ", specifically a BMW car" : "") + ". It must visibly have a car body and four wheels. It is NOT a motorcycle, motorbike, bicycle, cycle, or scooter.";
   else if (asksBicycle) subjectLock = "MAIN SUBJECT MUST BE A PEDAL BICYCLE with two wheels, pedals, frame, handlebars, and saddle. It is NOT a motorcycle, motorbike, scooter, or car.";
   else if (asksMotorcycle) subjectLock = "MAIN SUBJECT MUST BE A MOTORCYCLE with an engine and motorcycle frame. It is NOT a bicycle, pedal cycle, or car.";
   else if (asksExplicitPerson) subjectLock = "MAIN SUBJECT MUST BE A REALISTIC HUMAN PERSON. The image must clearly show a human being, with a recognizable human face and natural human anatomy. Do not generate a car, vehicle, machine, animal, object, or landscape as the main subject.";
@@ -209,7 +209,7 @@ app.post("/api/image", async (req, res) => {
   let translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, noPeople);
   // If Gemini translation is unavailable for a Bengali human-photo request, use a clear English fallback.
   if (asksExplicitPerson && !asksCar && !asksBicycle && !asksMotorcycle &&
-      /[\\u0980-\\u09FF]/.test(translatedPrompt)) {
+      /[\u0980-\u09FF]/.test(translatedPrompt)) {
     translatedPrompt = "A photorealistic image of one adult human person, clearly visible with a natural realistic face, anatomically correct human body, natural skin texture, and realistic photography. The main subject must be a human being.";
   }
   const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
