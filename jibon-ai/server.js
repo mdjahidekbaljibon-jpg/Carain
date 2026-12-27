@@ -71,7 +71,7 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
           lastError = Object.assign(new Error("Gemini উত্তর দিতে বেশি সময় নিয়েছে। আবার চেষ্টা করো।"), { status: 504 });
           console.error("Gemini chat timeout:", model); break;
         }
-        if (err.status) { lastError = err; if (!temporary(err.status)) throw err; break; }
+        if (err.status) { lastError = err; if (![401,403].includes(err.status) && !temporary(err.status)) throw err; break; }
         console.error("Gemini chat connection error:", model, err.message);
         lastError = Object.assign(new Error("Gemini-র সঙ্গে সংযোগ করা যায়নি। ইন্টারনেট বা সার্ভার সমস্যা হতে পারে।"), { status: 502 }); break;
       }
@@ -196,15 +196,15 @@ app.post("/api/image", async (req, res) => {
   const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES: no rider, no driver, no pedestrian, no person sitting on or standing beside the subject. " : "Only include the people explicitly named in the request; do not add anyone else. ";
   const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Follow the original request literally: " + userPrompt + ". If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
-  const key = process.env.POLLINATIONS_API_KEY;
-  if (!key) return res.status(503).json({ error: "Pollinations API Key Render Environment-এ POLLINATIONS_API_KEY নামে যোগ করা নেই।" });
+  const imageKeys = getPollinationsKeys();
+  if (!imageKeys.length) return res.status(503).json({ error: "Pollinations API Key Render Environment-এ যোগ করা নেই।" });
   try {
     const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(IMAGE_MODEL) + "&width=1024&height=1024";
-    const response = await fetch(url, {
-      method: "GET",
-      headers: { "Authorization": "Bearer " + key, "Accept": "image/*" },
-      signal: AbortSignal.timeout(150000)
-    });
+    let response;
+    for (const entry of imageKeys) {
+      response = await fetch(url, { method: "GET", headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*" }, signal: AbortSignal.timeout(150000) });
+      if (response.ok || ![401,403,402,429].includes(response.status)) break;
+    }
     if (!response.ok) {
       const raw = await response.text().catch(() => "");
       console.error("Pollinations image error:", response.status, raw.slice(0, 200));
