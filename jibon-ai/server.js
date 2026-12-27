@@ -116,9 +116,13 @@ app.post("/api/image", async (req, res) => {
   const relationshipMode = ["normal","gf","wife"].includes(req.body?.relationshipMode) ? req.body.relationshipMode : "normal";
   const adultMode = req.body?.adultMode === true;
   const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
+  const realisticMode = req.body?.realisticMode !== false;
+  const bengaliMode = req.body?.bengaliMode !== false;
   const stylePrefix = relationshipMode === "wife" ? "A tasteful adult wife-themed portrait. " : relationshipMode === "gf" ? "A tasteful adult girlfriend-themed portrait. " : "";
   const safetyStyle = adultMode ? "Tasteful non-explicit adult fashion/editorial styling; no nudity. " : "";
-  const prompt = "Create exactly one image. Follow the user's current visual instructions as literally and accurately as possible. The requested subject, action, pose, body position, clothing, colors, background, camera angle and composition are the highest priorities. Do not substitute a different scene, pose, action, or outfit. If previous visual context is supplied, preserve continuity while applying the newest requested change. Do not add unrelated objects or people. " + stylePrefix + safetyStyle + "Character name: " + profileName + ". User's exact visual request: " + userPrompt;
+  const realismPrefix = realisticMode ? "Photorealistic live-action photography, believable real human appearance, natural skin texture and pores, anatomically plausible hands and body proportions, realistic eyes and hair strands, physically coherent lighting, natural shadows, true-to-life colors, realistic camera optics; avoid cartoon, illustration, plastic skin, over-smoothed faces, and artificial-looking anatomy. " : "";
+  const languagePrefix = bengaliMode ? "Interpret the user's Bengali or Banglish instructions directly and faithfully. Preserve every requested detail; do not replace the requested subject, action, pose, clothing, colors, or scene with a different idea. " : "";
+  const prompt = "Create exactly one image. " + languagePrefix + realismPrefix + "Follow the user's current visual instructions as literally and accurately as possible. The requested subject, action, pose, body position, clothing, colors, background, camera angle and composition are the highest priorities. Do not substitute a different scene, pose, action, or outfit. If previous visual context is supplied, preserve continuity while applying the newest requested change. Do not add unrelated objects or people. " + stylePrefix + safetyStyle + "Character name: " + profileName + ". User's exact visual request: " + userPrompt;
   if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (prompt.length > 3000) return res.status(400).json({ error: "প্রম্পট ৩০০০ অক্ষরের মধ্যে রাখুন।" });
   const key = process.env.POLLINATIONS_API_KEY;
