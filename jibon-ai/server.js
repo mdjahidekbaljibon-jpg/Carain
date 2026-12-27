@@ -22,6 +22,7 @@ function geminiHeaders() {
 }
 function errorMessage(data, status) {
   const raw = data?.error?.message || "";
+  if (status === 429 && /limit:\\s*0|Free Tier/i.test(raw)) return "এই Gemini মডেলের Free Tier quota 0। Google AI Studio-তে Paid Tier/Billing চালু না করলে এই মডেল দিয়ে ছবি তৈরি হবে না।";
   if (status === 401 || status === 403) return "Gemini API Key ভুল, নিষ্ক্রিয়, অথবা অনুমতি নেই। Render Environment-এ Key পরীক্ষা করো।";
   if (status === 429) return "Gemini-এর ব্যবহারসীমা (quota/rate limit) শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করো।";
   if (status === 400) return "Gemini অনুরোধটি গ্রহণ করেনি। Model বা request settings পরীক্ষা করতে হবে।";
