@@ -44,9 +44,12 @@ document.getElementById("chatform").onsubmit=async e=>{
  const recentVisualContext=continuingImage?history.slice(previousImageIndex+1).filter(m=>m.role==="user").slice(-3).map(m=>m.content).join("\n"):"";
  history.push({role:"user",content:text});bubble(text,"user");saveCurrentChat();
  const hasImageWord=/(ছবি|ফটো|পিকচার|ইমেজ|image|photo|picture|photograph)/i.test(text);
- const hasCreateWord=/(বানাও|বানিয়ে|তৈরি|জেনারেট|generate|make|create|দাও|দেখাও|চাই|করো|কর)/i.test(text);
+ const hasCreateWord=/(বানাও|বানিয়ে|বানিয়ে|তৈরি|জেনারেট|generate|make|create|দাও|দেখাও|করো|করুন|কর)/i.test(text);
+ const capabilityQuestion=/(কি ধরনের|কী ধরনের|কেমন ধরনের|কী কী|কি কি|পারবে|পারো|পারে|সম্ভব|বলতে পারো|বলো|জানতে চাই|what kind|what types|can you|could you|what can)/i.test(text);
+ const concreteSubject=/(bmw|গাড়ি|গাড়ি|কার|মোটরসাইকেল|মোটর বাইক|বাইক|সাইকেল|বাইসাইকেল|ট্রাক|বাস|ট্রেন|বিমান|হেলিকপ্টার|বিড়াল|বিড়াল|কুকুর|ঘর|বাড়ি|বাড়ি|ফুল|গাছ|পাহাড়|পাহাড়|নদী|সমুদ্র|মানুষ|মেয়ে|মেয়ে|ছেলে|নারী|পুরুষ|coupe|car|motorcycle|motorbike|bicycle|truck|bus|train|airplane|helicopter|cat|dog|house|flower|tree|mountain|river|ocean)/i.test(text);
  const visualChange=/(দাঁড়|দাঁড়|পোজ|পজিশন|অবস্থান|পা সোজা|হাত ধর|দড়ি|দড়ি|লাফ|ড্রেস|পোশাক|জামা|রং|ব্যাকগ্রাউন্ড|পেছনে|চুল|মুখ|হাসি|ক্যামেরা|আলো|স্টাইল|উঠিয়ে|সরাও|change|pose|position|standing|outfit|dress|background|hair|face|smile|lighting)/i.test(text);
- const imageIntent=appSettings.image&&((hasImageWord&&hasCreateWord)||/^(একটা\s*)?(ছবি|ফটো|পিকচার|ইমেজ|image|photo|picture)\s*$/i.test(text)||(continuingImage&&visualChange));
+ const directImageRequest=(hasImageWord&&hasCreateWord&&!capabilityQuestion)||(concreteSubject&&hasCreateWord&&!capabilityQuestion);
+ const imageIntent=appSettings.image&&(directImageRequest||/^(একটা\\s*)?(ছবি|ফটো|পিকচার|ইমেজ|image|photo|picture)\\s*$/i.test(text)||(continuingImage&&visualChange));
  if(imageIntent){
   const pending=bubble("তোমার নির্দেশ অনুযায়ী ছবি তৈরি হচ্ছে…","bot");
   try{
