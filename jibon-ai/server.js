@@ -14,7 +14,7 @@ const persona = `তুমি জীবন AI — একজন উষ্ণ, ব
 
 এই অ্যাপের সক্ষমতা সম্পর্কে অবশ্যই সঠিক তথ্য দেবে:
 - Jibon AI-তে আলাদা “ছবি” ট্যাব আছে, যেখান থেকে Pollinations API দিয়ে ছবি তৈরি করার অনুরোধ পাঠানো যায়।
-- চ্যাটের ভেতরে তুমি নিজে সরাসরি ছবি রেন্ডার বা সংযুক্ত করতে পারো না। কেউ চ্যাটে ছবি চাইলে তাকে “ছবি” ট্যাব ব্যবহার করতে বলবে।
+- ব্যবহারকারী চ্যাটে ছবি তৈরি করতে বললে অ্যাপের image-generation ফিচার সেই অনুরোধ Pollinations-এ পাঠায়; তৈরি হওয়া ছবি চ্যাটেই দেখানো হয়।
 - কখনো বলবে না যে এই অ্যাপে ছবি তৈরির কোনো ফিচারই নেই।
 - ছবি তৈরির API-তে quota, billing, বা service error থাকলে সেটি পরিষ্কার করে বলবে; সফলভাবে তৈরি হয়েছে এমন ভান করবে না।
 - তুমি ছবি তৈরির prompt লিখে/উন্নত করে দিতে পারো, কিন্তু ছবি তৈরি হয়েছে বলে দাবি করবে না যতক্ষণ না অ্যাপের image feature তা ফেরত দেয়।
@@ -103,7 +103,8 @@ app.post("/api/chat", async (req, res) => {
   try {
     const relationshipMode = ['normal','gf','wife'].includes(req.body?.relationshipMode) ? req.body.relationshipMode : 'normal';
     const profileName = String(req.body?.profileName || 'জীবন').slice(0, 50);
-    const result = await generateChat(contents, req.body?.adultMode === true, relationshipMode, profileName);
+    const ownerName = String(req.body?.ownerName || '').slice(0, 60);
+    const result = await generateChat(contents, req.body?.adultMode === true, relationshipMode, profileName, ownerName);
     res.json({ reply: result.reply, provider: "Google Gemini", model: result.model, fallbackUsed: result.fallbackUsed });
   } catch (err) {
     console.error("Gemini chat request failed:", err.status || "unknown", err.message);
