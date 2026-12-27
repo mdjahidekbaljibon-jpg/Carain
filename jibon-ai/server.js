@@ -23,11 +23,16 @@ const persona = `তুমি জীবন AI — একজন উষ্ণ, ব
 নিরাপত্তা, সম্মতি ও আইনসম্মত সীমা মেনে চলবে।`;
 app.use(express.json({ limit: "20mb" }));
 app.use(express.static(path.join(__dirname, "public")));
-function geminiHeaders() {
-  const key = process.env.GEMINI_API_KEY;
+function geminiHeaders(key = process.env.GEMINI_API_KEY) {
   if (!key) throw new Error("GEMINI_API_KEY_MISSING");
   return { "Content-Type": "application/json", "x-goog-api-key": key };
 }
+function getPollinationsKeys() {
+  return ["POLLINATIONS_API_KEY", "POLLINATIONS_API_KEY2", "POLLINATIONS_API_KEY3", "POLLINATIONS_API_KEY4", "POLLINATIONS_API_KEY5"]
+    .map(name => ({ name, key: process.env[name] }))
+    .filter(item => Boolean(item.key));
+}
+let pollinationsKeyIndex = 0;
 function errorMessage(data, status) {
   const raw = data?.error?.message || "";
   if (status === 429 && /limit:\s*0|Free Tier/i.test(raw)) return "এই Gemini মডেলের Free Tier quota 0। Google AI Studio-তে Paid Tier/Billing চালু না করলে এই মডেল দিয়ে ছবি তৈরি হবে না।";
@@ -201,9 +206,24 @@ app.post("/api/image", async (req, res) => {
   try {
     const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(IMAGE_MODEL) + "&width=1024&height=1024";
     let response;
-    for (const entry of imageKeys) {
+    let lastTriedIndex = pollinationsKeyIndex;
+    for (let offset = 0; offset < imageKeys.length; offset++) {
+      const index = (pollinationsKeyIndex + offset) % imageKeys.length;
+      const entry = imageKeys[index];
+      lastTriedIndex = index;
       response = await fetch(url, { method: "GET", headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*" }, signal: AbortSignal.timeout(150000) });
-      if (response.ok || ![401,403,402,429].includes(response.status)) break;
+      if (response.ok) {
+        // Keep using the last successful key; if it later hits its quota, rotate automatically.
+        pollinationsKeyIndex = index;
+        break;
+      }
+      if (![401, 403, 402, 429].includes(response.status)) break;
+      console.warn("Pollinations key unavailable; rotating:", entry.name, response.status);
+      pollinationsKeyIndex = (index + 1) % imageKeys.length;
+    }
+    if (response && !response.ok && [401, 403, 402, 429].includes(response.status)) {
+      // All configured keys were tried. Start the next request from the key after the last one.
+      pollinationsKeyIndex = (lastTriedIndex + 1) % imageKeys.length;
     }
     if (!response.ok) {
       const raw = await response.text().catch(() => "");
