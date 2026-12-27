@@ -267,6 +267,29 @@ app.post("/api/image", async (req, res) => {
       if (generated) pollinationsKeyIndex = keyIndex;
       else if ([401,403,402,429].includes(lastStatus)) pollinationsKeyIndex = (keyIndex + 1) % imageKeys.length;
     }
+    // Last-resort no-key Classic Free API. This is free-tier only and never uses paid balance.
+    if (!generated) {
+      try {
+        const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true";
+        const classicResponse = await fetch(classicUrl, {
+          headers: { "Accept": "image/*" },
+          signal: AbortSignal.timeout(150000)
+        });
+        if (classicResponse.ok) {
+          const contentType = classicResponse.headers.get("content-type") || "image/jpeg";
+          if (contentType.startsWith("image/")) {
+            const buffer = Buffer.from(await classicResponse.arrayBuffer());
+            if (buffer.length) generated = { buffer, contentType, modelId: "classic-free-sana", keyIndex: -1 };
+          }
+        } else {
+          lastStatus = classicResponse.status;
+          lastErrorText = await classicResponse.text().catch(() => "");
+          console.warn("Classic Free image fallback failed:", lastStatus, lastErrorText.slice(0, 160));
+        }
+      } catch (e) {
+        console.warn("Classic Free image fallback connection failed:", e.name, e.message);
+      }
+    }
     if (!generated) {
       console.error("No free image model succeeded:", lastStatus, lastErrorText.slice(0, 180));
       if ([401,403].includes(lastStatus)) return res.status(lastStatus).json({ error: "Pollinations Key-এর অনুমতি বা অ্যাক্সেস সমস্যা হয়েছে।" });
