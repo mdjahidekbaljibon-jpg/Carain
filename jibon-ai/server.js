@@ -156,9 +156,9 @@ app.post("/api/image/translate", async (req, res) => {
   const prompt = String(req.body?.prompt || "").trim();
   if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (prompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
-  const asksCar = /(\\b(car|cars|automobile|sedan|suv|bmw)\\b|গাড়ি|গাড়ি|কার)/i.test(prompt);
-  const asksBicycle = /(\\b(bicycle|cycle)\\b|সাইকেল)/i.test(prompt);
-  const asksMotorcycle = /(\\b(motorcycle|motorbike)\\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(prompt) && !asksCar && !asksBicycle;
+  const asksCar = /(car|cars|automobile|sedan|suv|bmw|গাড়ি|গাড়ি|কার)/i.test(prompt);
+  const asksBicycle = /(bicycle|cycle|সাইকেল)/i.test(prompt);
+  const asksMotorcycle = /(motorcycle|motorbike|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(prompt) && !asksCar && !asksBicycle;
   let lock = "Preserve the exact requested main subject. Do not replace or add objects.";
   if (asksCar) lock = "The main subject must remain a passenger car" + (/(\\bbmw\\b)/i.test(prompt) ? ", specifically a BMW car" : "") + ". Never turn it into a motorcycle, bicycle, or scooter.";
   else if (asksBicycle) lock = "The main subject must remain a pedal bicycle, never a motorcycle, scooter, or car.";
