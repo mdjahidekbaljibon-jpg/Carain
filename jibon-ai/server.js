@@ -160,7 +160,7 @@ app.post("/api/image/translate", async (req, res) => {
   const asksBicycle = /(bicycle|cycle|সাইকেল)/i.test(prompt);
   const asksMotorcycle = /(motorcycle|motorbike|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(prompt) && !asksCar && !asksBicycle;
   let lock = "Preserve the exact requested main subject. Do not replace or add objects.";
-  if (asksCar) lock = "The main subject must remain a passenger car" + (/(\\bbmw\\b)/i.test(prompt) ? ", specifically a BMW car" : "") + ". Never turn it into a motorcycle, bicycle, or scooter.";
+  if (asksCar) lock = "The main subject must remain a passenger car" + (/(bmw)/i.test(prompt) ? ", specifically a BMW car" : "") + ". Never turn it into a motorcycle, bicycle, or scooter.";
   else if (asksBicycle) lock = "The main subject must remain a pedal bicycle, never a motorcycle, scooter, or car.";
   else if (asksMotorcycle) lock = "The main subject must remain a motorcycle, never a bicycle or car."; 
   try {
