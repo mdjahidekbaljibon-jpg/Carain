@@ -28,7 +28,7 @@ function geminiHeaders(key = process.env.GEMINI_API_KEY) {
   return { "Content-Type": "application/json", "x-goog-api-key": key };
 }
 function getPollinationsKeys() {
-  return ["POLLINATIONS_API_KEY", "POLLINATIONS_API_KEY2", "POLLINATIONS_API_KEY3", "POLLINATIONS_API_KEY4", "POLLINATIONS_API_KEY5"]
+  return ["POLLINATIONS_API_KEY", "POLLINATIONS_API_KEY2", "POLLINATIONS_API_KEY3"]
     .map(name => ({ name, key: process.env[name] }))
     .filter(item => Boolean(item.key));
 }
@@ -214,7 +214,7 @@ app.post("/api/image", async (req, res) => {
       const entry = imageKeys[keyIndex];
       let catalogResponse;
       try {
-        catalogResponse = await fetch("https://gen.pollinations.ai/models?category=image&free=true&limit=100", {
+        catalogResponse = await fetch("https://gen.pollinations.ai/image/models?free=true&limit=100", {
           headers: { "Authorization": "Bearer " + entry.key, "Accept": "application/json" },
           signal: AbortSignal.timeout(20000)
         });
@@ -226,14 +226,22 @@ app.post("/api/image", async (req, res) => {
         continue;
       }
       const data = await catalogResponse.json().catch(() => ({}));
-      const catalog = Array.isArray(data) ? data : Array.isArray(data.models) ? data.models : Array.isArray(data.data) ? data.data : Array.isArray(data.items) ? data.items : [];
+      const catalog = Array.isArray(data) ? data
+        : Array.isArray(data.models) ? data.models
+        : Array.isArray(data.data) ? data.data
+        : Array.isArray(data.items) ? data.items
+        : Array.isArray(data.results) ? data.results : [];
+      console.log("Free image catalog shape:", Array.isArray(data) ? "array" : Object.keys(data || {}).join(","),
+        "count:", catalog.length, "sample:", JSON.stringify(catalog[0] || {}).slice(0, 500));
       const models = catalog.filter(m => {
-        const id = m?.id || m?.name || m?.model;
+        const id = m?.id || m?.name || m?.model || m?.slug;
         const mods = m?.output_modalities || m?.outputModalities || m?.modalities || [];
         const category = String(m?.category || m?.type || m?.modality || "").toLowerCase();
-        const image = (Array.isArray(mods) && mods.includes("image")) || (typeof mods === "string" && mods.toLowerCase().includes("image")) || category === "image" || String(m?.endpoint || "").includes("/image") || (Array.isArray(m?.supported_endpoints) && m.supported_endpoints.some(e => String(e).includes("/image")));
-        const videoOnly = Array.isArray(mods) && mods.includes("video") && !mods.includes("image");
-        return id && !triedModels.has(id) && image && !videoOnly;
+        const videoOnly = (Array.isArray(mods) && mods.includes("video") && !mods.includes("image")) ||
+          (typeof mods === "string" && /video/i.test(mods) && !/image/i.test(mods)) ||
+          category === "video";
+        // /image/models already scopes the catalog to image-capable models; only exclude explicit video-only entries.
+        return id && !triedModels.has(id) && !videoOnly;
       });
       for (const m of models) {
         const modelId = m.id || m.name || m.model;
