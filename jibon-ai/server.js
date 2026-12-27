@@ -101,7 +101,8 @@ app.post("/api/chat", async (req, res) => {
   if (!contents.length) return res.status(400).json({ error: "একটি মেসেজ লিখুন।" });
   try {
     const relationshipMode = ['normal','gf','wife'].includes(req.body?.relationshipMode) ? req.body.relationshipMode : 'normal';
-    const profileName = String(req.body?.profileName || 'জীবন').slice(0, 50);\n    const result = await generateChat(contents, req.body?.adultMode === true, relationshipMode, profileName);
+    const profileName = String(req.body?.profileName || 'জীবন').slice(0, 50);
+    const result = await generateChat(contents, req.body?.adultMode === true, relationshipMode, profileName);
     res.json({ reply: result.reply, provider: "Google Gemini", model: result.model, fallbackUsed: result.fallbackUsed });
   } catch (err) {
     console.error("Gemini chat request failed:", err.status || "unknown", err.message);
