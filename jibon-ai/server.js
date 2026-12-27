@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
 const CHAT_FALLBACK_MODEL = process.env.GEMINI_CHAT_FALLBACK_MODEL || "gemini-3.8-flash";
 const API_ROOT = "https://generativelanguage.googleapis.com/v1beta";
-const IMAGE_MODEL = process.env.POLLINATIONS_IMAGE_MODEL || "google/gemini-3.1-flash-image";
+const IMAGE_MODEL = "auto-free";
 const persona = `তুমি জীবন AI — একজন উষ্ণ, বন্ধুসুলভ, কাল্পনিক প্রাপ্তবয়স্ক AI সঙ্গী।
 স্বাভাবিক বাংলা বা ব্যবহারকারীর ভাষায় কথা বলবে। আন্তরিক, সম্মানজনক ও সহায়ক থাকবে।
 নিজেকে বাস্তব মানুষ বলে দাবি করবে না। ব্যবহারকারীর স্বাধীনতা ও বাস্তব সম্পর্ককে সম্মান করবে।
@@ -87,12 +87,12 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
 app.get("/api/status", (_req, res) => {
   const ready = Boolean(process.env.GEMINI_API_KEY);
   const imageReady = getPollinationsKeys().length > 0;
-  res.json({ chatReady: ready, imageReady, imageConfigured: imageReady, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Pollinations", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
+  res.json({ chatReady: ready, imageReady, imageConfigured: imageReady, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Pollinations Free", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
 });
 app.get("/api/providers", (_req, res) => {
   const configured = Boolean(process.env.GEMINI_API_KEY);
   const imageConfigured = getPollinationsKeys().length > 0;
-  res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, model: IMAGE_MODEL, enabled: true }] });
+  res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Free Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, model: IMAGE_MODEL, enabled: true }] });
 });
 app.post("/api/providers/test", async (req, res) => {
   if (req.body?.id !== "gemini") return res.status(404).json({ ok: false, error: "শুধু Gemini ব্যবহার করা হচ্ছে।" });
@@ -204,43 +204,72 @@ app.post("/api/image", async (req, res) => {
   const imageKeys = getPollinationsKeys();
   if (!imageKeys.length) return res.status(503).json({ error: "Pollinations API Key Render Environment-এ যোগ করা নেই।" });
   try {
-    const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(IMAGE_MODEL) + "&width=1024&height=1024";
-    let response;
-    let lastTriedIndex = pollinationsKeyIndex;
-    for (let offset = 0; offset < imageKeys.length; offset++) {
-      const index = (pollinationsKeyIndex + offset) % imageKeys.length;
-      const entry = imageKeys[index];
-      lastTriedIndex = index;
-      response = await fetch(url, { method: "GET", headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*" }, signal: AbortSignal.timeout(150000) });
-      if (response.ok) {
-        // Keep using the last successful key; if it later hits its quota, rotate automatically.
-        pollinationsKeyIndex = index;
-        break;
+    // Ask Pollinations for models that are explicitly free and Quest-eligible.
+    let generated = null;
+    let lastStatus = 503;
+    let lastErrorText = "";
+    const triedModels = new Set();
+    for (let keyOffset = 0; keyOffset < imageKeys.length && !generated; keyOffset++) {
+      const keyIndex = (pollinationsKeyIndex + keyOffset) % imageKeys.length;
+      const entry = imageKeys[keyIndex];
+      let catalogResponse;
+      try {
+        catalogResponse = await fetch("https://gen.pollinations.ai/image/models?free=true&limit=100", {
+          headers: { "Authorization": "Bearer " + entry.key, "Accept": "application/json" },
+          signal: AbortSignal.timeout(20000)
+        });
+      } catch (e) { console.warn("Free model catalog connection failed:", entry.name, e.name); continue; }
+      if (!catalogResponse.ok) {
+        lastStatus = catalogResponse.status;
+        lastErrorText = await catalogResponse.text().catch(() => "");
+        console.warn("Free model catalog error:", entry.name, lastStatus, lastErrorText.slice(0, 120));
+        continue;
       }
-      if (![401, 403, 402, 429].includes(response.status)) break;
-      console.warn("Pollinations key unavailable; rotating:", entry.name, response.status);
-      pollinationsKeyIndex = (index + 1) % imageKeys.length;
+      const data = await catalogResponse.json().catch(() => ({}));
+      const catalog = Array.isArray(data) ? data : Array.isArray(data.models) ? data.models : Array.isArray(data.data) ? data.data : [];
+      const models = catalog.filter(m => {
+        const id = m?.id || m?.name || m?.model;
+        const mods = m?.output_modalities || m?.outputModalities || m?.modalities || [];
+        const category = String(m?.category || m?.type || "").toLowerCase();
+        const image = (Array.isArray(mods) && mods.includes("image")) || category === "image" || String(m?.endpoint || "").includes("/image");
+        const videoOnly = Array.isArray(mods) && mods.includes("video") && !mods.includes("image");
+        return id && !triedModels.has(id) && image && !videoOnly;
+      });
+      for (const m of models) {
+        const modelId = m.id || m.name || m.model;
+        triedModels.add(modelId);
+        const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(modelId) + "&width=1024&height=1024";
+        let response;
+        try {
+          response = await fetch(url, { headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*" }, signal: AbortSignal.timeout(150000) });
+        } catch (e) { console.warn("Free model request failed:", modelId, e.name); continue; }
+        if (response.ok) {
+          const contentType = response.headers.get("content-type") || "image/jpeg";
+          if (!contentType.startsWith("image/")) { lastStatus = 502; lastErrorText = "Non-image response"; continue; }
+          const buffer = Buffer.from(await response.arrayBuffer());
+          if (!buffer.length) { lastStatus = 502; lastErrorText = "Empty image response"; continue; }
+          generated = { buffer, contentType, modelId, keyIndex };
+          break;
+        }
+        lastStatus = response.status;
+        lastErrorText = await response.text().catch(() => "");
+        console.warn("Free model failed; trying next eligible free model:", modelId, lastStatus, lastErrorText.slice(0, 120));
+        if ([401,403,402,429].includes(lastStatus)) break;
+      }
+      if (generated) pollinationsKeyIndex = keyIndex;
+      else if ([401,403,402,429].includes(lastStatus)) pollinationsKeyIndex = (keyIndex + 1) % imageKeys.length;
     }
-    if (response && !response.ok && [401, 403, 402, 429].includes(response.status)) {
-      // All configured keys were tried. Start the next request from the key after the last one.
-      pollinationsKeyIndex = (lastTriedIndex + 1) % imageKeys.length;
+    if (!generated) {
+      console.error("No free image model succeeded:", lastStatus, lastErrorText.slice(0, 180));
+      if ([401,403].includes(lastStatus)) return res.status(lastStatus).json({ error: "Pollinations Key-এর অনুমতি বা অ্যাক্সেস সমস্যা হয়েছে।" });
+      if (lastStatus === 429) return res.status(429).json({ error: "Pollinations Free মডেলের rate limit শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করো।" });
+      if (lastStatus === 402) return res.status(402).json({ error: "এই Key-তে Free Quest access বা যোগ্য balance নেই। কোনো Paid মডেল চালানো হয়নি। Pollinations Quests-এ Free credit পাওয়া যায় কি না দেখো।" });
+      return res.status(503).json({ error: "এই মুহূর্তে তোমার Key-গুলোর জন্য কোনো কাজ করা Free image model পাওয়া যায়নি। Paid model ব্যবহার করা হয়নি। পরে আবার চেষ্টা করো।" });
     }
-    if (!response.ok) {
-      const raw = await response.text().catch(() => "");
-      console.error("Pollinations image error:", response.status, raw.slice(0, 200));
-      if (response.status === 401) return res.status(401).json({ error: "Pollinations Secret Key ভুল, মেয়াদ শেষ, অথবা অনুমতি নেই।" });
-      if (response.status === 402) return res.status(402).json({ error: "Pollinations Key-এর balance/budget যথেষ্ট নেই। Pollinations account-এ balance পরীক্ষা করো।" });
-      if (response.status === 429) return res.status(429).json({ error: "Pollinations-এর rate limit হয়েছে। একটু অপেক্ষা করে আবার চেষ্টা করো।" });
-      return res.status(response.status).json({ error: "Pollinations ছবি তৈরি করতে পারেনি (" + response.status + ")। " + raw.slice(0, 160) });
-    }
-    const contentType = response.headers.get("content-type") || "image/jpeg";
-    if (!contentType.startsWith("image/")) return res.status(502).json({ error: "Pollinations ছবি না দিয়ে অন্য ধরনের উত্তর দিয়েছে।" });
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (!buffer.length) return res.status(502).json({ error: "Pollinations খালি image response দিয়েছে।" });
-    return res.json({ image: "data:" + contentType + ";base64," + buffer.toString("base64"), provider: "Pollinations", model: IMAGE_MODEL, promptLanguage: "English" });
+    return res.json({ image: "data:" + generated.contentType + ";base64," + generated.buffer.toString("base64"), provider: "Pollinations Free", model: generated.modelId, paidBalanceUsed: false, promptLanguage: "English" });
   } catch (err) {
-    console.error("Pollinations image generation failed:", err.name, err.message);
-    return res.status(err.name === "TimeoutError" ? 504 : 502).json({ error: err.name === "TimeoutError" ? "ছবি তৈরি হতে বেশি সময় লাগছে। পরে আবার চেষ্টা করো।" : "Pollinations-এর সঙ্গে সংযোগ করা যায়নি।" });
+    console.error("Pollinations free image generation failed:", err.name, err.message);
+    return res.status(err.name === "TimeoutError" ? 504 : 502).json({ error: err.name === "TimeoutError" ? "Free ছবি তৈরি হতে বেশি সময় লাগছে। পরে আবার চেষ্টা করো।" : "Pollinations Free image service-এর সঙ্গে সংযোগ করা যায়নি।" });
   }
 });
 app.post("/api/video", (_req, res) => res.status(501).json({ error: "ভিডিও জেনারেশন পরে যুক্ত করা হবে।" }));
