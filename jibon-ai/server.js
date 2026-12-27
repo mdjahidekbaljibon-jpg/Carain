@@ -5,8 +5,8 @@ import { fileURLToPath } from "url";
 const app = express();
 const port = process.env.PORT || 10000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.8-flash";
-const CHAT_FALLBACK_MODEL = process.env.GEMINI_CHAT_FALLBACK_MODEL || "gemini-3.5-flash-lite";
+const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
+const CHAT_FALLBACK_MODEL = process.env.GEMINI_CHAT_FALLBACK_MODEL || "gemini-3.8-flash";
 const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
 const API_ROOT = "https://generativelanguage.googleapis.com/v1beta";
 const persona = `তুমি জীবন AI — একজন উষ্ণ, বন্ধুসুলভ, কাল্পনিক প্রাপ্তবয়স্ক AI সঙ্গী।
