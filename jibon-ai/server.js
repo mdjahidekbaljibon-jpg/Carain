@@ -127,42 +127,58 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) {
-  if (!process.env.GEMINI_API_KEY) return userPrompt;
+  const keys = getGeminiKeys();
+  if (!keys.length) return userPrompt;
   const instruction = [
-    "You are a precise image-prompt translator, not a creative writer.",
-    "Translate the user's request into concise, clear English for an image model.",
-    "Do not change, replace, broaden, or reinterpret the requested main subject.",
-    "Do not invent people, riders, drivers, animals, vehicles, props, actions, or scenery.",
-    "Preserve every explicitly requested brand, object type, count, color, pose, action, and setting.",
-    "If the request says a car, it must remain a car, never a motorcycle, bicycle, or scooter.",
-    "If the request says a bicycle, it must remain a bicycle, never a motorcycle or car.",
-    "If the request says a motorcycle, it must remain a motorcycle, never a bicycle or car.",
-    "Only include people when the user explicitly asks for people.",
-    "Return only the final English image prompt. No explanation, headings, or alternatives.",
-    "User request: " + userPrompt,
-    "Subject lock: " + subjectLock,
-    "People rule: " + (noPeople ? "Do not include any person, rider, driver, pedestrian, or human figure." : "Include only the people explicitly requested by the user.")
+    "You are a literal, highly accurate image-prompt translator and subject-preservation specialist.",
+    "Understand the user's request in ANY language, including Bengali, Banglish, mixed languages, slang, spelling mistakes, and short commands.",
+    "Translate it into clear, detailed English for an image-generation model.",
+    "Identify the exact main subject first. The generated image MUST depict that same subject.",
+    "Never replace the requested subject with a different object, animal, vehicle, person, place, or scene.",
+    "Preserve all requested people, species, objects, locations, clothing, colors, counts, poses, actions, camera angle, and background details.",
+    "Do not add unrelated subjects or creatively reinterpret the request.",
+    "If the user asks for a human/person/man/woman/girl/boy/couple, the main subject must be a human being, not a car, machine, animal, or landscape.",
+    "If the user asks for an animal or species, preserve that exact species; do not substitute another species.",
+    "If the user asks for a vehicle, preserve its exact type; do not substitute a different vehicle type.",
+    "If the request is brief, translate only what is stated and do not invent extra details.",
+    "Return only the final English prompt, with no explanation or alternatives.",
+    "SUBJECT LOCK: " + subjectLock,
+    "PEOPLE RULE: " + (noPeople ? "Do not include any people unless explicitly requested." : "Include the requested people exactly; do not replace them or omit them."),
+    "EXACT ORIGINAL USER REQUEST: " + userPrompt
   ].join("\n");
   const models = [...new Set([CHAT_MODEL, CHAT_FALLBACK_MODEL].filter(Boolean))];
-  for (const model of models) {
-    try {
-      const response = await fetch(`${API_ROOT}/models/${model}:generateContent`, {
-        method: "POST",
-        headers: geminiHeaders(),
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: instruction }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 300 }
-        }),
-        signal: AbortSignal.timeout(18000)
-      });
-      if (!response.ok) continue;
-      const data = await response.json().catch(() => ({}));
-      const translated = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
-      if (translated) return translated.slice(0, 1800);
-    } catch (err) {
-      console.warn("Image prompt translation unavailable:", err.name || "error");
+  for (let keyOffset = 0; keyOffset < keys.length; keyOffset++) {
+    const keyIndex = (geminiKeyIndex + keyOffset) % keys.length;
+    for (const model of models) {
+      try {
+        const response = await fetch(`${API_ROOT}/models/${model}:generateContent`, {
+          method: "POST",
+          headers: geminiHeaders(keys[keyIndex].key),
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: instruction }] }],
+            generationConfig: { temperature: 0, maxOutputTokens: 500 }
+          }),
+          signal: AbortSignal.timeout(22000)
+        });
+        if (!response.ok) {
+          if ([401, 403, 429].includes(response.status) && keys.length > 1) {
+            geminiKeyIndex = (keyIndex + 1) % keys.length;
+          }
+          console.warn("Image prompt translation model failed:", model, response.status);
+          continue;
+        }
+        const data = await response.json().catch(() => ({}));
+        const translated = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+        if (translated) {
+          geminiKeyIndex = keyIndex;
+          return translated.slice(0, 2200);
+        }
+      } catch (err) {
+        console.warn("Image prompt translation unavailable:", model, err.name || "error");
+      }
     }
   }
+  // Keep the exact original request rather than inventing a different subject.
   return userPrompt;
 }
 
