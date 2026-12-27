@@ -112,7 +112,13 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 app.post("/api/image", async (req, res) => {
-  const prompt = String(req.body?.prompt || "").trim();
+  const userPrompt = String(req.body?.prompt || "").trim();
+  const relationshipMode = ["normal","gf","wife"].includes(req.body?.relationshipMode) ? req.body.relationshipMode : "normal";
+  const adultMode = req.body?.adultMode === true;
+  const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
+  const stylePrefix = relationshipMode === "wife" ? "A tasteful adult wife-themed portrait. " : relationshipMode === "gf" ? "A tasteful adult girlfriend-themed portrait. " : "";
+  const safetyStyle = adultMode ? "Tasteful non-explicit adult fashion/editorial styling; no nudity. " : "";
+  const prompt = "Create exactly one image. Follow the user's current visual instructions as literally and accurately as possible. The requested subject, action, pose, body position, clothing, colors, background, camera angle and composition are the highest priorities. Do not substitute a different scene, pose, action, or outfit. If previous visual context is supplied, preserve continuity while applying the newest requested change. Do not add unrelated objects or people. " + stylePrefix + safetyStyle + "Character name: " + profileName + ". User's exact visual request: " + userPrompt;
   if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (prompt.length > 3000) return res.status(400).json({ error: "প্রম্পট ৩০০০ অক্ষরের মধ্যে রাখুন।" });
   const key = process.env.POLLINATIONS_API_KEY;
