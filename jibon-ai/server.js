@@ -86,12 +86,12 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
 }
 app.get("/api/status", (_req, res) => {
   const ready = Boolean(process.env.GEMINI_API_KEY);
-  const imageReady = Boolean(process.env.POLLINATIONS_API_KEY);
+  const imageReady = getPollinationsKeys().length > 0;
   res.json({ chatReady: ready, imageReady, imageConfigured: imageReady, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Pollinations", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
 });
 app.get("/api/providers", (_req, res) => {
   const configured = Boolean(process.env.GEMINI_API_KEY);
-  const imageConfigured = Boolean(process.env.POLLINATIONS_API_KEY);
+  const imageConfigured = getPollinationsKeys().length > 0;
   res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, model: IMAGE_MODEL, enabled: true }] });
 });
 app.post("/api/providers/test", async (req, res) => {
