@@ -161,13 +161,13 @@ app.post("/api/image", async (req, res) => {
   const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
 
   // Lock common Bengali and English vehicle terms before translating.
-  const asksCar = /(\\b(car|cars|automobile|sedan|suv|bmw)\\b|গাড়ি|গাড়ি|কার)/i.test(userPrompt);
-  const asksBicycle = /(\\b(bicycle|cycle)\\b|সাইকেল)/i.test(userPrompt);
-  const asksMotorcycle = /(\\b(motorcycle|motorbike)\\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(userPrompt) && !asksCar && !asksBicycle;
-  const asksExplicitPerson = /(\\b(person|people|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\\b|মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
+  const asksCar = /(\b(car|cars|automobile|sedan|suv|bmw)\b|গাড়ি|গাড়ি|কার)/i.test(userPrompt);
+  const asksBicycle = /(\b(bicycle|cycle)\b|সাইকেল)/i.test(userPrompt);
+  const asksMotorcycle = /(\b(motorcycle|motorbike)\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(userPrompt) && !asksCar && !asksBicycle;
+  const asksExplicitPerson = /(\b(person|people|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\b|মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
 
   let subjectLock = "Reproduce the exact main subject stated by the user. Do not substitute a different subject.";
-  if (asksCar) subjectLock = "MAIN SUBJECT MUST BE A PASSENGER CAR" + (/(\\bbmw\\b)/i.test(userPrompt) ? ", specifically a BMW car" : "") + ". It must visibly have a car body and four wheels. It is NOT a motorcycle, motorbike, bicycle, cycle, or scooter.";
+  if (asksCar) subjectLock = "MAIN SUBJECT MUST BE A PASSENGER CAR" + (/(\bbmw\b)/i.test(userPrompt) ? ", specifically a BMW car" : "") + ". It must visibly have a car body and four wheels. It is NOT a motorcycle, motorbike, bicycle, cycle, or scooter.";
   else if (asksBicycle) subjectLock = "MAIN SUBJECT MUST BE A PEDAL BICYCLE with two wheels, pedals, frame, handlebars, and saddle. It is NOT a motorcycle, motorbike, scooter, or car.";
   else if (asksMotorcycle) subjectLock = "MAIN SUBJECT MUST BE A MOTORCYCLE with an engine and motorcycle frame. It is NOT a bicycle, pedal cycle, or car.";
 
