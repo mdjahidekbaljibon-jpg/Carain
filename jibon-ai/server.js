@@ -5,9 +5,9 @@ import { fileURLToPath } from "url";
 const app = express();
 const port = process.env.PORT || 10000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
-const CHAT_FALLBACK_MODEL = process.env.GEMINI_CHAT_FALLBACK_MODEL || "gemini-3.8-flash";
-const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-3";
+const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.8-flash";
+const CHAT_FALLBACK_MODEL = process.env.GEMINI_CHAT_FALLBACK_MODEL || "gemini-3.5-flash-lite";
+const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
 const API_ROOT = "https://generativelanguage.googleapis.com/v1beta";
 const persona = `তুমি জীবন AI — একজন উষ্ণ, বন্ধুসুলভ, কাল্পনিক প্রাপ্তবয়স্ক AI সঙ্গী।
 স্বাভাবিক বাংলা বা ব্যবহারকারীর ভাষায় কথা বলবে। আন্তরিক, সম্মানজনক ও সহায়ক থাকবে।
@@ -73,7 +73,7 @@ async function generateChat(contents) {
 }
 app.get("/api/status", (_req, res) => {
   const ready = Boolean(process.env.GEMINI_API_KEY);
-  res.json({ chatReady: ready, imageReady: ready, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Gemini Nano Banana 3", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
+  res.json({ chatReady: ready, imageReady: false, imageConfigured: ready, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Gemini Image", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
 });
 app.get("/api/providers", (_req, res) => {
   const configured = Boolean(process.env.GEMINI_API_KEY);
@@ -105,31 +105,30 @@ app.post("/api/image", async (req, res) => {
   if (prompt.length > 3000) return res.status(400).json({ error: "প্রম্পট ৩০০০ অক্ষরের মধ্যে রাখুন।" });
   if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: "ছবি তৈরির জন্য GEMINI_API_KEY Render Environment-এ যোগ করতে হবে।" });
   try {
-    let response, data;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      response = await fetch(`${API_ROOT}/interactions`, {
-        method: "POST", headers: { ...geminiHeaders(), "Api-Revision": "2026-05-20" },
-        body: JSON.stringify({ model: IMAGE_MODEL, input: prompt, response_format: { type: "image", mime_type: "image/png", aspect_ratio: "1:1", image_size: "1K" } }),
-        signal: AbortSignal.timeout(150000)
-      });
-      data = await response.json().catch(() => ({}));
-      if (response.ok || !temporary(response.status) || attempt === 1) break;
-      console.error("Gemini image temporary error:", response.status); await wait(1800);
+    const response = await fetch(`${API_ROOT}/models/${IMAGE_MODEL}:generateContent`, {
+      method: "POST",
+      headers: geminiHeaders(),
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } }
+      }),
+      signal: AbortSignal.timeout(150000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error("Gemini image model error:", IMAGE_MODEL, response.status, String(data?.error?.message || "").slice(0, 180));
+      return res.status(response.status).json({ error: errorMessage(data, response.status) });
     }
-    if (!response.ok) return res.status(response.status === 429 ? 429 : 502).json({ error: errorMessage(data, response.status) });
-    let imageBlock = data.output_image;
-    if (!imageBlock?.data && Array.isArray(data.steps)) {
-      for (const step of data.steps) { const found = step?.content?.find(part => part?.type === "image" && part.data); if (found) { imageBlock = found; break; } }
+    const parts = data.candidates?.flatMap(candidate => candidate.content?.parts || []) || [];
+    const imagePart = parts.find(part => part.inlineData?.data || part.inline_data?.data);
+    const imageData = imagePart?.inlineData?.data || imagePart?.inline_data?.data;
+    if (!imageData) {
+      const blockReason = data.promptFeedback?.blockReason;
+      console.error("Gemini image response contained no image payload.", blockReason || "no block reason");
+      return res.status(502).json({ error: blockReason ? "Google নিরাপত্তাজনিত কারণে এই ছবির অনুরোধটি আটকে দিয়েছে। অন্যভাবে বর্ণনা করে চেষ্টা করো।" : "Gemini উত্তর দিয়েছে, কিন্তু ছবির ফাইল দেয়নি। Model access ও billing/quota পরীক্ষা করো।" });
     }
-    if (!imageBlock?.data && Array.isArray(data.output)) {
-      for (const item of data.output) {
-        if (item?.type === "image" && item.data) { imageBlock = item; break; }
-        const found = item?.content?.find?.(part => part?.type === "image" && part.data); if (found) { imageBlock = found; break; }
-      }
-    }
-    if (!imageBlock?.data) { console.error("Gemini image response contained no image payload."); return res.status(502).json({ error: "Gemini উত্তর দিয়েছে, কিন্তু ছবির ফাইল পাওয়া যায়নি। Image model access পরীক্ষা করো।" }); }
-    const mime = imageBlock.mime_type || imageBlock.mimeType || "image/png";
-    res.json({ image: `data:${mime};base64,${imageBlock.data}`, provider: "Gemini Nano Banana 3", model: IMAGE_MODEL });
+    const mime = imagePart.inlineData?.mimeType || imagePart.inline_data?.mime_type || "image/png";
+    res.json({ image: `data:${mime};base64,${imageData}`, provider: "Google Gemini Image", model: IMAGE_MODEL });
   } catch (err) {
     console.error("Gemini image generation failed:", err.name, err.message);
     res.status(err.name === "TimeoutError" ? 504 : 502).json({ error: err.name === "TimeoutError" ? "ছবি তৈরি হতে বেশি সময় লাগছে। একটু পরে আবার চেষ্টা করো।" : "Gemini দিয়ে ছবি তৈরি করা যায়নি। Model access ও quota পরীক্ষা করো।" });
