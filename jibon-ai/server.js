@@ -111,19 +111,72 @@ app.post("/api/chat", async (req, res) => {
     res.status(err.status || 502).json({ error: err.message || "Gemini-র সঙ্গে সংযোগ করা যায়নি।" });
   }
 });
+async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) {
+  if (!process.env.GEMINI_API_KEY) return userPrompt;
+  const instruction = [
+    "You are a precise image-prompt translator, not a creative writer.",
+    "Translate the user's request into concise, clear English for an image model.",
+    "Do not change, replace, broaden, or reinterpret the requested main subject.",
+    "Do not invent people, riders, drivers, animals, vehicles, props, actions, or scenery.",
+    "Preserve every explicitly requested brand, object type, count, color, pose, action, and setting.",
+    "If the request says a car, it must remain a car, never a motorcycle, bicycle, or scooter.",
+    "If the request says a bicycle, it must remain a bicycle, never a motorcycle or car.",
+    "If the request says a motorcycle, it must remain a motorcycle, never a bicycle or car.",
+    "Only include people when the user explicitly asks for people.",
+    "Return only the final English image prompt. No explanation, headings, or alternatives.",
+    "User request: " + userPrompt,
+    "Subject lock: " + subjectLock,
+    "People rule: " + (noPeople ? "Do not include any person, rider, driver, pedestrian, or human figure." : "Include only the people explicitly requested by the user.")
+  ].join("\n");
+  const models = [...new Set([CHAT_MODEL, CHAT_FALLBACK_MODEL].filter(Boolean))];
+  for (const model of models) {
+    try {
+      const response = await fetch(`${API_ROOT}/models/${model}:generateContent`, {
+        method: "POST",
+        headers: geminiHeaders(),
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: instruction }] }],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 300 }
+        }),
+        signal: AbortSignal.timeout(18000)
+      });
+      if (!response.ok) continue;
+      const data = await response.json().catch(() => ({}));
+      const translated = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+      if (translated) return translated.slice(0, 1800);
+    } catch (err) {
+      console.warn("Image prompt translation unavailable:", err.name || "error");
+    }
+  }
+  return userPrompt;
+}
+
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
+  if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
+  if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
+
   const relationshipMode = ["normal","gf","wife"].includes(req.body?.relationshipMode) ? req.body.relationshipMode : "normal";
   const adultMode = req.body?.adultMode === true;
   const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
-  const realisticMode = req.body?.realisticMode !== false;
-  const bengaliMode = req.body?.bengaliMode !== false;
-  const personRequested = /(person|people|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট)/i.test(userPrompt);
-  const stylePrefix = personRequested && relationshipMode === "wife" ? "A tasteful adult wife-themed look for the requested person only. " : personRequested && relationshipMode === "gf" ? "A tasteful adult girlfriend-themed look for the requested person only. " : "";
-  const safetyStyle = personRequested && adultMode ? "Tasteful non-explicit adult fashion/editorial styling; no nudity. " : "";
-  const prompt = "Create exactly one image. The user prompt below is the source of truth. Reproduce its requested subject first; never replace a vehicle, animal, landscape, object, or other non-human subject with a person or couple. Follow the requested action, pose, clothing, colors, background, camera angle and composition literally. Do not add unrelated people or objects. " + stylePrefix + safetyStyle + (personRequested ? "Character name: " + profileName + ". " : "") + "User's exact visual request: " + userPrompt;
-  if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
-  if (prompt.length > 3000) return res.status(400).json({ error: "প্রম্পট ৩০০০ অক্ষরের মধ্যে রাখুন।" });
+
+  // Lock common Bengali and English vehicle terms before translating.
+  const asksCar = /(\\b(car|cars|automobile|sedan|suv|bmw)\\b|গাড়ি|গাড়ি|কার)/i.test(userPrompt);
+  const asksBicycle = /(\\b(bicycle|cycle)\\b|সাইকেল)/i.test(userPrompt);
+  const asksMotorcycle = /(\\b(motorcycle|motorbike)\\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(userPrompt) && !asksCar && !asksBicycle;
+  const asksExplicitPerson = /(\\b(person|people|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\\b|মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
+
+  let subjectLock = "Reproduce the exact main subject stated by the user. Do not substitute a different subject.";
+  if (asksCar) subjectLock = "MAIN SUBJECT MUST BE A PASSENGER CAR" + (/(\\bbmw\\b)/i.test(userPrompt) ? ", specifically a BMW car" : "") + ". It must visibly have a car body and four wheels. It is NOT a motorcycle, motorbike, bicycle, cycle, or scooter.";
+  else if (asksBicycle) subjectLock = "MAIN SUBJECT MUST BE A PEDAL BICYCLE with two wheels, pedals, frame, handlebars, and saddle. It is NOT a motorcycle, motorbike, scooter, or car.";
+  else if (asksMotorcycle) subjectLock = "MAIN SUBJECT MUST BE A MOTORCYCLE with an engine and motorcycle frame. It is NOT a bicycle, pedal cycle, or car.";
+
+  const noPeople = !asksExplicitPerson;
+  const translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, noPeople);
+  const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
+  const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
+  const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES: no rider, no driver, no pedestrian, no person sitting on or standing beside the subject. " : "Only include the people explicitly named in the request; do not add anyone else. ";
+  const prompt = "Create one photorealistic image. PRIMARY SUBJECT: " + subjectLock + " " + peopleLock + stylePrefix + safetyStyle + "Follow this translated user request exactly without adding or substituting subjects: " + translatedPrompt + ". The user's original wording is: " + userPrompt + ".";
   const key = process.env.POLLINATIONS_API_KEY;
   if (!key) return res.status(503).json({ error: "Pollinations API Key Render Environment-এ POLLINATIONS_API_KEY নামে যোগ করা নেই।" });
   try {
@@ -145,7 +198,7 @@ app.post("/api/image", async (req, res) => {
     if (!contentType.startsWith("image/")) return res.status(502).json({ error: "Pollinations ছবি না দিয়ে অন্য ধরনের উত্তর দিয়েছে।" });
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length) return res.status(502).json({ error: "Pollinations খালি image response দিয়েছে।" });
-    return res.json({ image: "data:" + contentType + ";base64," + buffer.toString("base64"), provider: "Pollinations", model: "flux" });
+    return res.json({ image: "data:" + contentType + ";base64," + buffer.toString("base64"), provider: "Pollinations", model: "flux", promptLanguage: "English" });
   } catch (err) {
     console.error("Pollinations image generation failed:", err.name, err.message);
     return res.status(err.name === "TimeoutError" ? 504 : 502).json({ error: err.name === "TimeoutError" ? "ছবি তৈরি হতে বেশি সময় লাগছে। পরে আবার চেষ্টা করো।" : "Pollinations-এর সঙ্গে সংযোগ করা যায়নি।" });
