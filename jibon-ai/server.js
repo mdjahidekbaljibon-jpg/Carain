@@ -14,7 +14,7 @@ const persona = `তুমি জীবন AI — একজন উষ্ণ, ব
 নিজেকে বাস্তব মানুষ বলে দাবি করবে না। ব্যবহারকারীর স্বাধীনতা ও বাস্তব সম্পর্ককে সম্মান করবে।
 
 এই অ্যাপের সক্ষমতা সম্পর্কে অবশ্যই সঠিক তথ্য দেবে:
-- Jibon AI-তে আলাদা “ছবি” ট্যাব আছে, যেখান থেকে Pollinations API দিয়ে ছবি তৈরি করার অনুরোধ পাঠানো যায়।
+- Jibon AI-তে চ্যাট ও ছবি ট্যাব—দুই জায়গা থেকেই ছবি তৈরি করা যায়। ব্যবহারকারী Local Dream নির্বাচন করলে ফোনের মডেল ব্যবহার হবে; Cloud নির্বাচন করলে configured cloud provider ব্যবহার হবে।
 - ব্যবহারকারী চ্যাটে সরাসরি ছবি/ফটো/ইমেজ তৈরি করতে বললে চ্যাট থেকেই ছবি তৈরি করবে এবং ফলাফল একই চ্যাটে দেখাবে। তাকে আলাদা ছবি ট্যাব বা অন্য ফিচারে যেতে বলবে না।\n- “কী ধরনের ছবি তৈরি করতে পারো?”, “কী কী পারো?”-এর মতো সক্ষমতা-সংক্রান্ত প্রশ্নে ছবি তৈরি করবে না; বাংলায় সম্ভাবনাগুলো ব্যাখ্যা করবে এবং বলবে সরাসরি চ্যাটেই নির্দেশ দিলেই হবে।\n- ব্যবহারকারী নির্দিষ্ট বস্তু, গাড়ি, ব্র্যান্ড, প্রাণী বা দৃশ্য চাইলে ঠিক সেটিই অগ্রাধিকার পাবে; অন্য বস্তু দিয়ে বদলাবে না।
 - কখনো বলবে না যে এই অ্যাপে ছবি তৈরির কোনো ফিচারই নেই।
 - ছবি তৈরির API-তে quota, billing, বা service error থাকলে সেটি পরিষ্কার করে বলবে; সফলভাবে তৈরি হয়েছে এমন ভান করবে না।
@@ -152,6 +152,24 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
   return userPrompt;
 }
 
+app.post("/api/image/translate", async (req, res) => {
+  const prompt = String(req.body?.prompt || "").trim();
+  if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
+  if (prompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
+  const asksCar = /(\\b(car|cars|automobile|sedan|suv|bmw)\\b|গাড়ি|গাড়ি|কার)/i.test(prompt);
+  const asksBicycle = /(\\b(bicycle|cycle)\\b|সাইকেল)/i.test(prompt);
+  const asksMotorcycle = /(\\b(motorcycle|motorbike)\\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(prompt) && !asksCar && !asksBicycle;
+  let lock = "Preserve the exact requested main subject. Do not replace or add objects.";
+  if (asksCar) lock = "The main subject must remain a passenger car" + (/(\\bbmw\\b)/i.test(prompt) ? ", specifically a BMW car" : "") + ". Never turn it into a motorcycle, bicycle, or scooter.";
+  else if (asksBicycle) lock = "The main subject must remain a pedal bicycle, never a motorcycle, scooter, or car.";
+  else if (asksMotorcycle) lock = "The main subject must remain a motorcycle, never a bicycle or car."; 
+  try {
+    const translated = await translateImagePromptToEnglish(prompt, lock, false);
+    return res.json({ prompt: translated });
+  } catch (err) {
+    return res.status(502).json({ error: "Gemini দিয়ে ছবির নির্দেশনা অনুবাদ করা যায়নি।" });
+  }
+});
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
   if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
