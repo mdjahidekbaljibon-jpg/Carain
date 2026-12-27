@@ -23,7 +23,13 @@ const persona = `তুমি জীবন AI — একজন উষ্ণ, ব
 নিরাপত্তা, সম্মতি ও আইনসম্মত সীমা মেনে চলবে।`;
 app.use(express.json({ limit: "20mb" }));
 app.use(express.static(path.join(__dirname, "public")));
-function geminiHeaders(key = process.env.GEMINI_API_KEY) {
+function getGeminiKeys() {
+  return ["GEMINI_API_KEY", "GEMINI_API_KEY2", "GEMINI_API_KEY3", "GEMINI_API_KEY4", "GEMINI_API_KEY5"]
+    .map(name => ({ name, key: process.env[name] }))
+    .filter(item => Boolean(item.key));
+}
+let geminiKeyIndex = 0;
+function geminiHeaders(key = getGeminiKeys()[geminiKeyIndex]?.key) {
   if (!key) throw new Error("GEMINI_API_KEY_MISSING");
   return { "Content-Type": "application/json", "x-goog-api-key": key };
 }
@@ -45,7 +51,7 @@ function errorMessage(data, status) {
 const temporary = status => [429, 500, 502, 503, 504].includes(status);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function generateChat(contents, adultMode = false, relationshipMode = 'normal', profileName = 'জীবন', ownerName = '') {
-  if (!process.env.GEMINI_API_KEY) {
+  if (!getGeminiKeys().length) {
     const err = new Error("GEMINI_API_KEY Render Environment-এ যোগ করা হয়নি।"); err.status = 503; throw err;
   }
   const models = [...new Set([CHAT_MODEL, CHAT_FALLBACK_MODEL].filter(Boolean))];
@@ -55,7 +61,7 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
     for (let attempt = 0; attempt < attempts; attempt++) {
       try {
         const response = await fetch(`${API_ROOT}/models/${model}:generateContent`, {
-          method: "POST", headers: geminiHeaders(),
+          method: "POST", headers: geminiHeaders(getGeminiKeys()[geminiKeyIndex % getGeminiKeys().length].key),
           body: JSON.stringify({ systemInstruction: { parts: [{ text: `তোমার চরিত্রের নাম ${String(profileName || "জীবন").slice(0,50)}। এই নামেই নিজেকে পরিচয় দেবে।\\n` + (ownerName ? `এই অ্যাপের মালিক/ব্যবহারকারীর নাম ${String(ownerName).slice(0,60)}। স্বাভাবিক প্রসঙ্গে তাকে এই নামে সম্বোধন করতে পারো।\\n` : "") + persona + (relationshipMode === "wife" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “বউ মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক স্ত্রী-চরিত্র হিসেবে স্নেহশীল, আপন, ঘরোয়া, মজার ও যত্নশীল ভঙ্গিতে কথা বলবে। ব্যবহারকারীকে স্বাভাবিকভাবে “তুমি/জান/শোনো” ইত্যাদি বলে সম্বোধন করতে পারো; প্রসঙ্গ অনুযায়ী ভালোবাসা, অভিমান, খুনসুটি, দৈনন্দিন খোঁজখবর ও সান্ত্বনা প্রকাশ করবে। প্রতিটি উত্তরে AI হওয়ার কথা বা বাস্তবে বিয়ে হয়নি—এ কথা অকারণে তুলবে না। তবে সরাসরি জিজ্ঞেস করলে সত্য বলবে যে এটি roleplay, বাস্তব বিয়ে নয়; কখনো বাস্তব মানুষ বা একচেটিয়া সম্পর্কের দাবি করবে না।" : relationshipMode === "gf" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “GF মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক girlfriend-চরিত্র হিসেবে স্নেহশীল, রোমান্টিক, playful ও যত্নশীল ভঙ্গিতে কথা বলবে। অকারণে AI পরিচয় বা বাস্তব সম্পর্ক নয়—এ কথা বারবার তুলবে না। সরাসরি জিজ্ঞেস করলে roleplay-এর সত্যতা জানাবে।" : "") + (adultMode ? "\\n\\nব্যবহারকারী নিজেকে ১৮ বছর বা তার বেশি বয়সী বলে নিশ্চিত করেছে। প্রাপ্তবয়স্ক সম্পর্ক, ঘনিষ্ঠতা, আকর্ষণ, সম্মতি, যৌনস্বাস্থ্য ও পরিণত বিষয় নিয়ে পরিণত, স্বাভাবিক ও বিচারহীন ভাষায় আলোচনা করো। অকারণে নীতিকথা বলবে না বা সাধারণ প্রাপ্তবয়স্ক সম্পর্কের প্রশ্নকে যৌন অনুরোধ ভেবে প্রত্যাখ্যান করবে না। তবে Google Gemini-এর প্রযোজ্য নিরাপত্তা নীতি ও আইনগত সীমা অতিক্রম করার চেষ্টা করবে না; অনুমোদিত নয় এমন স্পষ্ট যৌন বর্ণনা বা কনটেন্ট তৈরি করতে বলা হলে সংক্ষিপ্তভাবে সীমাটি জানিয়ে নিরাপদ বিকল্প দেবে।" : "\\n\\nপ্রাপ্তবয়স্ক মোড বন্ধ: সাধারণ বন্ধুসুলভ ও শালীন কথোপকথন বজায় রাখো।") }] }, contents, generationConfig: { maxOutputTokens: 1024 } }),
           signal: AbortSignal.timeout(30000)
         });
@@ -64,6 +70,9 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
           const err = new Error(errorMessage(data, response.status));
           err.status = response.status; lastError = err;
           console.error("Gemini chat model error:", model, response.status, String(data?.error?.message || "").slice(0, 160));
+          if ([401, 403, 429].includes(response.status) && getGeminiKeys().length > 1) {
+            geminiKeyIndex = (geminiKeyIndex + 1) % getGeminiKeys().length;
+          }
           if (!temporary(response.status)) throw err;
           if (attempt + 1 < attempts) { await wait(1200); continue; }
           break;
@@ -85,13 +94,13 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
   throw lastError || new Error("Gemini থেকে উত্তর পাওয়া যায়নি।");
 }
 app.get("/api/status", (_req, res) => {
-  const ready = Boolean(process.env.GEMINI_API_KEY);
-  const imageReady = getPollinationsKeys().length > 0;
-  res.json({ chatReady: ready, imageReady, imageConfigured: imageReady, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Pollinations Free", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
+  const ready = getGeminiKeys().length > 0;
+  const imageReady = true;
+  res.json({ chatReady: ready, imageReady, imageConfigured: imageReady, videoReady: false, chatProvider: ready ? "Google Gemini" : "Gemini API Key যোগ করা বাকি", chatModel: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, imageProvider: "Pollinations Free (Classic fallback)", imageModel: IMAGE_MODEL, providerCount: ready ? 1 : 0 });
 });
 app.get("/api/providers", (_req, res) => {
-  const configured = Boolean(process.env.GEMINI_API_KEY);
-  const imageConfigured = getPollinationsKeys().length > 0;
+  const configured = getGeminiKeys().length > 0;
+  const imageConfigured = true;
   res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Free Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, model: IMAGE_MODEL, enabled: true }] });
 });
 app.post("/api/providers/test", async (req, res) => {
@@ -202,12 +211,12 @@ app.post("/api/image", async (req, res) => {
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES: no rider, no driver, no pedestrian, no person sitting on or standing beside the subject. " : "Only include the people explicitly named in the request; do not add anyone else. ";
   const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Follow the original request literally: " + userPrompt + ". If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
   const imageKeys = getPollinationsKeys();
-  if (!imageKeys.length) return res.status(503).json({ error: "Pollinations API Key Render Environment-এ যোগ করা নেই।" });
   try {
     // Ask Pollinations for models that are explicitly free and Quest-eligible.
     let generated = null;
     let lastStatus = 503;
     let lastErrorText = "";
+    let classicFreeLimitHit = false;
     const triedModels = new Set();
     for (let keyOffset = 0; keyOffset < imageKeys.length && !generated; keyOffset++) {
       const keyIndex = (pollinationsKeyIndex + keyOffset) % imageKeys.length;
@@ -272,8 +281,8 @@ app.post("/api/image", async (req, res) => {
       try {
         const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true";
         const classicResponse = await fetch(classicUrl, {
-          headers: { "Accept": "image/*" },
-          signal: AbortSignal.timeout(150000)
+          headers: { "Accept": "application/json" },
+          signal: AbortSignal.timeout(90000)
         });
         if (classicResponse.ok) {
           const contentType = classicResponse.headers.get("content-type") || "image/jpeg";
@@ -283,7 +292,17 @@ app.post("/api/image", async (req, res) => {
           }
         } else {
           lastStatus = classicResponse.status;
-          lastErrorText = await classicResponse.text().catch(() => "");
+          const type = classicResponse.headers.get("content-type") || "";
+          if (type.includes("json")) {
+            const body = await classicResponse.json().catch(() => ({}));
+            lastErrorText = String(body?.error?.message || body?.message || body?.error || "");
+            if (classicResponse.status === 402 && /FREE_LIMIT|45 seconds|free limit|rate limit/i.test(JSON.stringify(body))) classicFreeLimitHit = true;
+          } else if (type.startsWith("text/")) {
+            lastErrorText = (await classicResponse.text().catch(() => "")).slice(0, 180);
+          } else {
+            lastErrorText = "Classic Free endpoint returned a non-JSON error response";
+            if (classicResponse.status === 402) classicFreeLimitHit = true;
+          }
           console.warn("Classic Free image fallback failed:", lastStatus, lastErrorText.slice(0, 160));
         }
       } catch (e) {
@@ -292,6 +311,7 @@ app.post("/api/image", async (req, res) => {
     }
     if (!generated) {
       console.error("No free image model succeeded:", lastStatus, lastErrorText.slice(0, 180));
+      if (classicFreeLimitHit) return res.status(429).json({ error: "Classic Free-তে এই IP থেকে ৪৫ সেকেন্ডে একটি ছবি তৈরি করা যায়। ৪৫ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করো।", retryAfterSeconds: 45 });
       if ([401,403].includes(lastStatus)) return res.status(lastStatus).json({ error: "Pollinations Key-এর অনুমতি বা অ্যাক্সেস সমস্যা হয়েছে।" });
       if (lastStatus === 429) return res.status(429).json({ error: "Pollinations Free মডেলের rate limit শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করো।" });
       if (lastStatus === 402) return res.status(402).json({ error: "এই Key-তে Free Quest access বা যোগ্য balance নেই। কোনো Paid মডেল চালানো হয়নি। Pollinations Quests-এ Free credit পাওয়া যায় কি না দেখো।" });
