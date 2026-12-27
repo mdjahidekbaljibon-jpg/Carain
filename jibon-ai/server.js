@@ -101,7 +101,7 @@ app.get("/api/status", (_req, res) => {
 app.get("/api/providers", (_req, res) => {
   const configured = getGeminiKeys().length > 0;
   const imageConfigured = true;
-  res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Free Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, model: IMAGE_MODEL, enabled: true }] });
+  res.json({ providers: [{ id: "gemini", name: "Google Gemini", envName: "GEMINI_API_KEY", configured, keyCount: getGeminiKeys().length, model: CHAT_MODEL, fallbackModel: CHAT_FALLBACK_MODEL, priority: 1, enabled: true }], image: [{ id: "pollinations", name: "Pollinations Free Image", envName: "POLLINATIONS_API_KEY", configured: imageConfigured, keyCount: getPollinationsKeys().length, classicFreeAvailable: true, model: IMAGE_MODEL, enabled: true }] });
 });
 app.post("/api/providers/test", async (req, res) => {
   if (req.body?.id !== "gemini") return res.status(404).json({ ok: false, error: "শুধু Gemini ব্যবহার করা হচ্ছে।" });
