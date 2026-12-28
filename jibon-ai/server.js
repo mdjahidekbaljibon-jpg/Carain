@@ -630,5 +630,40 @@ app.post("/api/image", async (req, res) => {
     return res.status(err.name === "TimeoutError" ? 504 : 502).json({ error: err.name === "TimeoutError" ? "Free ছবি তৈরি হতে বেশি সময় লাগছে। পরে আবার চেষ্টা করো।" : "Pollinations Free image service-এর সঙ্গে সংযোগ করা যায়নি।" });
   }
 });
+
+// Search Wikimedia Commons for real images and playable video files.
+app.get("/api/media-search", async (req, res) => {
+  const query = String(req.query.q || "").trim().slice(0, 180);
+  if (!query) return res.status(400).json({ error: "কী খুঁজবে তা লিখো।" });
+  try {
+    const params = new URLSearchParams({
+      action: "query", format: "json", origin: "*", generator: "search",
+      gsrsearch: query, gsrnamespace: "6", gsrlimit: "12",
+      prop: "imageinfo", iiprop: "url|mime|size", iiurlwidth: "900"
+    });
+    const response = await fetch("https://commons.wikimedia.org/w/api.php?" + params.toString(), {
+      headers: { "Accept": "application/json", "User-Agent": "JibonAI/1.0 (media search)" },
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw new Error("Media search service returned " + response.status);
+    const data = await response.json();
+    const pages = Object.values(data?.query?.pages || {});
+    const items = pages.map(page => {
+      const info = page.imageinfo?.[0] || {};
+      const mime = String(info.mime || "");
+      if (!info.url || (!mime.startsWith("image/") && !mime.startsWith("video/"))) return null;
+      return { title: String(page.title || "").replace(/^File:/, ""), mime, url: info.url,
+        thumbnail: info.thumburl || (mime.startsWith("image/") ? info.url : null),
+        width: info.width || null, height: info.height || null,
+        pageUrl: "https://commons.wikimedia.org/wiki/" + encodeURIComponent(page.title || "").replace(/%3A/g, ":").replace(/%20/g, "_") };
+    }).filter(Boolean);
+    res.set("Cache-Control", "no-store");
+    res.json({ query, items, source: "Wikimedia Commons" });
+  } catch (error) {
+    console.error("Media search failed:", error.message);
+    res.status(502).json({ error: "ছবি/ভিডিও সার্চ করা যাচ্ছে না। একটু পরে আবার চেষ্টা করো।" });
+  }
+});
+
 app.post("/api/video", (_req, res) => res.status(501).json({ error: "ভিডিও জেনারেশন পরে যুক্ত করা হবে।" }));
 app.listen(port, "0.0.0.0", () => console.log(`Jibon AI চলছে: http://0.0.0.0:${port}`));
