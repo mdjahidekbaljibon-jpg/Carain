@@ -66,6 +66,24 @@ function getPollinationsKeys() {
     .filter(item => Boolean(item.key));
 }
 let pollinationsKeyIndex = 0;
+// Temporarily quarantine keys after exhausted balance or rate limits; retry automatically later.
+const pollinationsKeyCooldowns = new Map();
+function pollinationsRetryDelay(response, fallbackMs = 15 * 60 * 1000) {
+  const raw = Number(response?.headers?.get("retry-after"));
+  if (Number.isFinite(raw) && raw > 0) return Math.min(24 * 60 * 60 * 1000, raw * 1000);
+  return fallbackMs;
+}
+function blockPollinationsKey(keyName, response, reason) {
+  const until = Date.now() + pollinationsRetryDelay(response, reason === "rate_limit" ? 60 * 1000 : 15 * 60 * 1000);
+  pollinationsKeyCooldowns.set(keyName, { until, reason });
+  console.warn("Pollinations key temporarily blocked:", keyName, reason, "until", new Date(until).toISOString());
+}
+function isPollinationsKeyBlocked(keyName) {
+  const state = pollinationsKeyCooldowns.get(keyName);
+  if (!state) return false;
+  if (Date.now() >= state.until) { pollinationsKeyCooldowns.delete(keyName); return false; }
+  return true;
+}
 // Serialize Classic Free image requests because its anonymous quota is per outbound IP.
 let classicFreeQueue = Promise.resolve();
 let classicFreeNextAt = 0;
@@ -405,6 +423,7 @@ app.post("/api/image", async (req, res) => {
       for (let offset = 0; offset < imageKeys.length && !editResult; offset++) {
         const keyIndex = (pollinationsKeyIndex + offset) % imageKeys.length;
         const entry = imageKeys[keyIndex];
+        if (isPollinationsKeyBlocked(entry.name)) continue;
         try {
           const form = new FormData();
           form.append("image", new Blob([imageBuffer], { type: mimeType }), mimeType === "image/png" ? "reference.png" : mimeType === "image/webp" ? "reference.webp" : "reference.jpg");
@@ -422,7 +441,9 @@ app.post("/api/image", async (req, res) => {
           if (!editResponse.ok) {
             editError = String(editData?.error?.message || editData?.message || "Reference image edit failed").slice(0, 240);
             console.warn("Pollinations reference edit failed:", editResponse.status, editError);
-            if ([401,403,402,429].includes(editResponse.status)) break;
+            if (editResponse.status === 402) blockPollinationsKey(entry.name, editResponse, "balance_exhausted");
+            if (editResponse.status === 429) blockPollinationsKey(entry.name, editResponse, "rate_limit");
+            if ([401,403].includes(editResponse.status)) break;
             continue;
           }
           const item = editData?.data?.[0] || editData?.output?.[0] || {};
@@ -450,6 +471,7 @@ app.post("/api/image", async (req, res) => {
     for (let keyOffset = 0; keyOffset < imageKeys.length && !generated; keyOffset++) {
       const keyIndex = (pollinationsKeyIndex + keyOffset) % imageKeys.length;
       const entry = imageKeys[keyIndex];
+      if (isPollinationsKeyBlocked(entry.name)) continue;
       let catalogResponse;
       try {
         catalogResponse = await fetch("https://gen.pollinations.ai/image/models?free=true&limit=100", {
@@ -500,6 +522,8 @@ app.post("/api/image", async (req, res) => {
         lastStatus = response.status;
         lastErrorText = await response.text().catch(() => "");
         console.warn("Free model failed; trying next eligible free model:", modelId, lastStatus, lastErrorText.slice(0, 120));
+        if (lastStatus === 402) blockPollinationsKey(entry.name, response, "balance_exhausted");
+        if (lastStatus === 429) blockPollinationsKey(entry.name, response, "rate_limit");
         if ([401,403,402,429].includes(lastStatus)) break;
       }
       if (generated) pollinationsKeyIndex = keyIndex;
