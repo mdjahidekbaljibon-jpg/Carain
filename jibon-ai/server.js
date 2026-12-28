@@ -39,6 +39,9 @@ function getPollinationsKeys() {
     .filter(item => Boolean(item.key));
 }
 let pollinationsKeyIndex = 0;
+// Serialize Classic Free image requests because its anonymous quota is per outbound IP.
+let classicFreeQueue = Promise.resolve();
+let classicFreeNextAt = 0;
 function errorMessage(data, status) {
   const raw = data?.error?.message || "";
   if (status === 429 && /limit:\s*0|Free Tier/i.test(raw)) return "এই Gemini মডেলের Free Tier quota 0। Google AI Studio-তে Paid Tier/Billing চালু না করলে এই মডেল দিয়ে ছবি তৈরি হবে না।";
@@ -298,38 +301,59 @@ app.post("/api/image", async (req, res) => {
       if (generated) pollinationsKeyIndex = keyIndex;
       else if ([401,403,402,429].includes(lastStatus)) pollinationsKeyIndex = (keyIndex + 1) % imageKeys.length;
     }
-    // Last-resort no-key Classic Free API. This is free-tier only and never uses paid balance.
+    // Last-resort no-key Classic Free API. Queue requests per Render outbound IP and
+    // honor its 45-second FREE_LIMIT response instead of failing immediately.
     if (!generated) {
-      try {
+      const runClassicFree = async () => {
+        const waitMs = Math.max(0, classicFreeNextAt - Date.now());
+        if (waitMs) await wait(waitMs);
         const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true";
-        const classicResponse = await fetch(classicUrl, {
+        const request = () => fetch(classicUrl, {
           headers: { "Accept": "application/json" },
           signal: AbortSignal.timeout(90000)
         });
-        if (classicResponse.ok) {
-          const contentType = classicResponse.headers.get("content-type") || "image/jpeg";
-          if (contentType.startsWith("image/")) {
-            const buffer = Buffer.from(await classicResponse.arrayBuffer());
-            if (buffer.length) generated = { buffer, contentType, modelId: "classic-free-sana", keyIndex: -1 };
+        let response = await request();
+        if (response.status === 402) {
+          const bodyText = await response.clone().text().catch(() => "");
+          if (/FREE_LIMIT|45 seconds|free limit|rate limit/i.test(bodyText)) {
+            const retryHeader = Number(response.headers.get("retry-after"));
+            const match = bodyText.match(/retry after\\s+(\\d+)\\s*s/i);
+            const retrySeconds = Math.min(90, Math.max(1, retryHeader || Number(match?.[1]) || 45));
+            classicFreeNextAt = Date.now() + retrySeconds * 1000;
+            console.warn("Classic Free IP limit reached; retrying after", retrySeconds, "seconds");
+            await wait(retrySeconds * 1000);
+            response = await request();
           }
+        }
+        if (response.ok) {
+          const contentType = response.headers.get("content-type") || "image/jpeg";
+          if (contentType.startsWith("image/")) {
+            const buffer = Buffer.from(await response.arrayBuffer());
+            if (buffer.length) {
+              classicFreeNextAt = Date.now() + 45000;
+              return { buffer, contentType, modelId: "classic-free-sana", keyIndex: -1 };
+            }
+          }
+          lastStatus = 502;
+          lastErrorText = "Classic Free returned an empty or non-image response";
         } else {
-          lastStatus = classicResponse.status;
-          const type = classicResponse.headers.get("content-type") || "";
+          lastStatus = response.status;
+          const type = response.headers.get("content-type") || "";
           if (type.includes("json")) {
-            const body = await classicResponse.json().catch(() => ({}));
+            const body = await response.json().catch(() => ({}));
             lastErrorText = String(body?.error?.message || body?.message || body?.error || "");
-            if (classicResponse.status === 402 && /FREE_LIMIT|45 seconds|free limit|rate limit/i.test(JSON.stringify(body))) classicFreeLimitHit = true;
-          } else if (type.startsWith("text/")) {
-            lastErrorText = (await classicResponse.text().catch(() => "")).slice(0, 180);
+            if (response.status === 402 && /FREE_LIMIT|45 seconds|free limit|rate limit/i.test(JSON.stringify(body))) classicFreeLimitHit = true;
           } else {
-            lastErrorText = "Classic Free endpoint returned a non-JSON error response";
-            if (classicResponse.status === 402) classicFreeLimitHit = true;
+            lastErrorText = (await response.text().catch(() => "")).slice(0, 180);
+            if (response.status === 402 && /FREE_LIMIT|45 seconds|free limit|rate limit/i.test(lastErrorText)) classicFreeLimitHit = true;
           }
           console.warn("Classic Free image fallback failed:", lastStatus, lastErrorText.slice(0, 160));
         }
-      } catch (e) {
-        console.warn("Classic Free image fallback connection failed:", e.name, e.message);
-      }
+        return null;
+      };
+      const queued = classicFreeQueue.then(runClassicFree, runClassicFree);
+      classicFreeQueue = queued.then(() => undefined, () => undefined);
+      generated = await queued;
     }
     if (!generated) {
       console.error("No free image model succeeded:", lastStatus, lastErrorText.slice(0, 180));
