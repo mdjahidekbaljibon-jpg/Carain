@@ -18,6 +18,7 @@
       <label for="jibonImageProvider">Image provider</label>
       <select id="jibonImageProvider" style="display:block;width:100%;margin:8px 0;padding:11px;border-radius:10px;background:#111420;color:white;border:1px solid #555">
         <option value="pollinations">Cloud (Pollinations)</option>
+        <option value="gemini">Google Gemini Image (Gemini API)</option>
         <option value="localdream">Local Dream — এই ফোনে</option>
       </select>
       <label for="jibonLocalDreamBridge">Local bridge address</label>
@@ -38,7 +39,9 @@
       localStorage.setItem(PROVIDER_KEY, provider.value);
       status.textContent = provider.value === "localdream"
         ? "Local Dream mode নির্বাচিত। ফোনে Local Dream model ও bridge চালু করো।"
-        : "Cloud Pollinations mode নির্বাচিত।";
+        : provider.value === "gemini"
+          ? "Gemini Image নির্বাচিত। Render-এ Gemini API Key এবং Google AI billing/উপলভ্যতা লাগতে পারে। Gemini ব্যর্থ হলে Pollinations-এ নিজে থেকে যাবে না।"
+          : "Cloud Pollinations mode নির্বাচিত।";
     });
     bridge.addEventListener("change", () => localStorage.setItem(BRIDGE_KEY, bridge.value.trim().replace(/\/$/, "")));
     card.querySelector("#jibonLocalDreamTest").addEventListener("click", async () => {
