@@ -287,13 +287,13 @@ app.post("/api/image", async (req, res) => {
   const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
 
   // This app is intentionally human-centric: every request produces a human-focused image.
-  const asksChild = /(\\b(baby|babies|infant|toddler|child|children|kid|kids)\\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(userPrompt);
+  const asksChild = /(\b(baby|babies|infant|toddler|child|children|kid|kids)\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(userPrompt);
   const subjectLock = asksChild
     ? "MAIN SUBJECT MUST BE THE HUMAN BABY OR CHILD described by the user, with natural child face and body. Never show an animal or vehicle as the main subject."
     : "MAIN SUBJECT MUST ALWAYS BE A HUMAN PERSON, clearly showing a realistic human face and natural human body. This human-centric rule applies to every request. Never make an animal, bird, car, motorcycle, bicycle, machine, or object the main subject.";
   // Translate all prompts so English, Bengali, and Banglish requests follow the same rule.
   const translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, false);
-  if (/[\\u0980-\\u09FF]/.test(translatedPrompt)) {
+  if (/[\u0980-\u09FF]/.test(translatedPrompt)) {
     return res.status(503).json({ error: "ছবির নির্দেশনাটি নির্ভুলভাবে বোঝা যায়নি, তাই ভুল ছবি না দিয়ে থামানো হয়েছে। একই নির্দেশনা আবার চেষ্টা করো।" });
   }
   const childSubjectPrefix = asksChild ? "The main subject is one human baby/child, not an animal; natural child face and body. " : "";
