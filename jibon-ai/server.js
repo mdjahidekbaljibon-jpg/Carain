@@ -513,8 +513,9 @@ app.post("/api/image", async (req, res) => {
         return res.json({ image: "data:" + mime + ";base64," + imageData.data, provider: "Google Gemini Image", model, paidBalanceUsed: true, promptLanguage: "English" });
       } catch (error) { lastGeminiError = error.message || "Gemini Image সংযোগ ব্যর্থ হয়েছে।"; }
     }
-    // Gemini quota/rate limit or temporary failure: continue to the free Pollinations path below.
-    console.warn("Gemini Image unavailable; falling back to free image generation:", lastGeminiError || "unknown Gemini image error");
+    // An explicitly selected Gemini provider must never silently switch to Pollinations.
+    console.error("Gemini Image failed; respecting the selected provider:", lastGeminiError || "unknown Gemini image error");
+    return res.status(503).json({ error: lastGeminiError || "Gemini Image এখন কাজ করছে না। Gemini API Key, model এবং billing/quota পরীক্ষা করো। Pollinations-এ স্বয়ংক্রিয়ভাবে সুইচ করা হয়নি।", provider: "Google Gemini Image" });
   }
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
