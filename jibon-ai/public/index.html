@@ -109,6 +109,28 @@ const chatImageFile=document.getElementById("chatImageFile"),chatImagePreview=do
  const continuingImage=previousImageIndex!==undefined;
  const recentVisualContext=continuingImage?history.slice(previousImageIndex+1).filter(m=>m.role==="user").slice(-3).map(m=>m.content).join("\n"):"";
  history.push({role:"user",content:text});bubble(text,"user");saveCurrentChat();if(referenceSaveRequest(text)){const item=attachedImage?{id:String(Date.now()),type:"image",title:"চ্যাট থেকে সেভ করা ছবি",mimeType:attachedImage.mimeType,data:attachedImage.data,dataUrl:attachedImage.dataUrl}:{id:String(Date.now()),type:"text",title:text.slice(0,70),content:text.replace(/(এটাকে|এটা|এই তথ্যটাকে|এই লেখাটাকে)?\s*(রেফারেন্স|reference)\s*(হিসেবে)?\s*(সেভ|save|রাখো|রাখ|সেট করো|set)\s*(করো|কর)?/ig,"").trim()||text};profile.references.push(item);if(item.type==="image")profile.referenceImage={mimeType:item.mimeType,data:item.data,dataUrl:item.dataUrl};saveProfileData();renderSavedReferences();const msg=bubble(item.type==="image"?"ছবিটি রেফারেন্স হিসেবে সেভ করেছি। ভবিষ্যতের ছবি তৈরিতে ব্যবহার করব।":"তথ্যটি রেফারেন্স হিসেবে সেভ করেছি। ভবিষ্যতে প্রাসঙ্গিক কাজে ব্যবহার করব।","bot");history.push({role:"assistant",content:"[রেফারেন্স সেভ হয়েছে]"});saveCurrentChat();pendingChatImage=null;chatImageFile.value="";chatImagePreview.style.display="none";chatImagePreview.innerHTML="";chatBusy=false;input.disabled=false;if(send)send.disabled=false;input.focus();return;}
+
+ const mediaSearchIntent=/(সার্চ|search|খুঁজে দাও|খুঁজে বের|অনুসন্ধান|দেখাও|দেখতে চাই)/i.test(text) && /(ছবি|ফটো|ইমেজ|image|photo|ভিডিও|video|clip)/i.test(text);
+ if(mediaSearchIntent&&!attachedImage){
+   const query=text.replace(/(ছবি|ফটো|ইমেজ|image|photo|ভিডিও|video|clip|সার্চ|search|খুঁজে দাও|খুঁজে বের করে|অনুসন্ধান|দেখাও|দেখতে চাই|আমাকে|একটু|কিছু|গুলো|গুলি)/ig," ").replace(/\s+/g," ").trim()||text;
+   const pending=bubble("ছবি ও ভিডিও খুঁজছি…","bot");
+   try{
+     const response=await fetch("/api/media-search?q="+encodeURIComponent(query));
+     const data=await response.json().catch(()=>({}));
+     if(!response.ok)throw Error(data.error||"সার্চ করা যায়নি");
+     pending.textContent=data.items?.length?("“"+query+"” — "+data.items.length+"টি মিডিয়া ফলাফল (Wikimedia Commons):"):"এই বিষয়ে কোনো ছবি বা ভিডিও পাওয়া যায়নি। অন্যভাবে লিখে চেষ্টা করো।";
+     (data.items||[]).forEach(item=>{
+       const card=document.createElement("div");card.style.cssText="margin-top:12px;padding:10px;border:1px solid #d9c5eb;border-radius:14px;background:rgba(130,90,170,.08);width:min(100%,520px)";
+       const title=document.createElement("div");title.textContent=item.title;title.style.cssText="font-size:13px;font-weight:700;margin-bottom:8px";card.appendChild(title);
+       if(item.mime.startsWith("video/")){const video=document.createElement("video");video.src=item.url;video.controls=true;video.playsInline=true;video.preload="metadata";video.style.cssText="width:100%;max-height:300px;border-radius:10px;background:#000";card.appendChild(video)}
+       else{const img=document.createElement("img");img.src=item.thumbnail||item.url;img.alt=item.title;img.loading="lazy";img.style.cssText="width:100%;max-height:320px;object-fit:contain;border-radius:10px";card.appendChild(img)}
+       const link=document.createElement("a");link.href=item.pageUrl;link.target="_blank";link.rel="noopener";link.textContent="উৎস ও লাইসেন্স দেখো ↗";link.style.cssText="display:inline-block;margin-top:8px;font-size:12px;color:#8b43e9";card.appendChild(link);pending.appendChild(card);
+     });
+     history.push({role:"assistant",content:"[মিডিয়া সার্চ: "+query+" · "+(data.items?.length||0)+" ফলাফল]"});saveCurrentChat();
+   }catch(err){pending.textContent=err.message||"মিডিয়া সার্চে সমস্যা হয়েছে।"}
+   finally{pendingChatImage=null;chatImageFile.value="";chatImagePreview.style.display="none";chatImagePreview.innerHTML="";chatBusy=false;input.disabled=false;if(send)send.disabled=false;input.focus()}
+   return;
+ }
  const hasImageWord=!!attachedImage||/(ছবি|ফটো|পিকচার|ইমেজ|image|photo|picture|photograph)/i.test(text);
  const hasCreateWord=/(বানাও|বানিয়ে|বানিয়ে|তৈরি|জেনারেট|generate|make|create|দাও|দেখাও|করো|করুন|কর)/i.test(text);
  const capabilityQuestion=/(কি ধরনের|কী ধরনের|কেমন ধরনের|কী কী|কি কি|পারবে|পারো|পারে|সম্ভব|বলতে পারো|বলো|জানতে চাই|what kind|what types|can you|could you|what can)/i.test(text);
