@@ -445,7 +445,7 @@ app.post("/api/image/translate", async (req, res) => {
     ? "If a human baby or child is requested, preserve that exact child as the main subject and age category."
     : "Preserve the exact main subject requested by the user; do not force a human subject or change the subject category.";
   try {
-    // Translate every prompt through the human-focused instruction, including English prompts.
+    // Translate the prompt while preserving the exact requested subject.
     const translated = await translateImagePromptToEnglish(prompt, lock, false, req.body?.apiEnabled?.gemini !== false);
     return res.json({ prompt: translated });
   } catch (err) {
@@ -466,7 +466,7 @@ app.post("/api/image", async (req, res) => {
 
   // Preserve the exact requested subject instead of forcing every image to contain a person.
   const asksChild = /(\b(baby|babies|infant|toddler|child|children|kid|kids)\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(userPrompt);
-  const asksHuman = /(\\b(woman|women|man|men|person|people|girl|girls|boy|boys|couple|human|portrait|model)\\b|মেয়ে|মেয়ে|নারী|পুরুষ|মানুষ|ছেলে|দম্পতি|যুগল|মডেল)/i.test(userPrompt);
+  const asksHuman = /(\b(woman|women|man|men|person|people|girl|girls|boy|boys|couple|human|portrait|model)\b|মেয়ে|মেয়ে|নারী|পুরুষ|মানুষ|ছেলে|দম্পতি|যুগল|মডেল)/i.test(userPrompt);
   const subjectLock = asksChild
     ? "If a human baby or child is requested, preserve that exact child as the main subject and age category."
     : "Preserve the exact main subject, type, number, and role requested. Do not substitute a person, animal, vehicle, object, or scene for another.";
