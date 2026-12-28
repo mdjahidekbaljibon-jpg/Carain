@@ -32,7 +32,7 @@ const requestBuckets = new Map();
 function rateLimit(windowMs, maxRequests) {
   return (req, res, next) => {
     const now = Date.now();
-    const key = String(req.ip || req.socket.remoteAddress || "unknown") + ":" + req.path;
+    const key = String(req.ip || req.socket.remoteAddress || "unknown") + ":" + req.originalUrl.split("?")[0];
     let bucket = requestBuckets.get(key);
     if (!bucket || now - bucket.startedAt >= windowMs) bucket = { startedAt: now, count: 0 };
     bucket.count += 1;
