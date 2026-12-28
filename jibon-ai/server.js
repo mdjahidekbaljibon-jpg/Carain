@@ -348,6 +348,7 @@ app.post("/api/image/translate", async (req, res) => {
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
   if (req.body?.imageProvider === "uncensored") {
+    if (req.body?.referenceImage?.data) return res.status(400).json({ error: "মুখের Reference Photo এখন Pollinations Image Edit-এর মাধ্যমে ব্যবহার করা যাচ্ছে। ছবি তৈরি করার আগে API হিসেবে Pollinations Free নির্বাচন করো।" });
     if (!process.env.UNCENSORED_API_KEY) return res.status(503).json({ error: "Render Environment-এ UNCENSORED_API_KEY যোগ করো।" });
     if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
     if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
