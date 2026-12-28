@@ -136,13 +136,18 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
     "You are a literal, highly accurate image-prompt translator and subject-preservation specialist.",
     "Understand the user's request in ANY language, including Bengali, Banglish, mixed languages, slang, spelling mistakes, and short commands.",
     "Translate it into clear, detailed English for an image-generation model.",
-    "Identify the exact main subject first. The generated image MUST depict that same subject.",
+    "FIRST CLASSIFY THE MAIN SUBJECT into the correct semantic category: human/person, animal (identify exact species), plant, natural landscape, vehicle (identify exact type), ordinary inanimate object/product, food, building/place, artwork, or fictional/fantasy subject. This classification is for reasoning; do not print labels.",
+    "Understand meaning and context, not isolated keywords. Bengali and Banglish words, spelling variants, pronouns, descriptions, and implied subjects must be interpreted in context.",
+    "Identify the exact main subject first. The generated image MUST depict that same subject and category.",
     "Never replace the requested subject with a different object, animal, vehicle, person, place, or scene.",
     "Preserve all requested people, species, objects, locations, clothing, colors, counts, poses, actions, camera angle, and background details.",
     "Do not add unrelated subjects or creatively reinterpret the request.",
     "If the user asks for a human/person/man/woman/girl/boy/couple, the main subject must be a human being, not a car, machine, animal, or landscape.",
     "If the user asks for an animal or species, preserve that exact species; do not substitute another species.",
     "If the user asks for a vehicle, preserve its exact type; do not substitute a different vehicle type.",
+    "If the user asks for any inanimate object, preserve that exact object and its function; never turn it into a person or animal.",
+    "If the user asks for a plant, food, building, location, landscape, or fictional subject, preserve its exact identity and category.",
+    "Do not infer that the user wants a person merely because the request contains words like beautiful, realistic, photo, or picture. Determine the actual subject from the full sentence.",
     "If the request is brief, translate only what is stated and do not invent extra details.",
     "Return only the final English prompt, with no explanation or alternatives.",
     "SUBJECT LOCK: " + subjectLock,
@@ -230,7 +235,7 @@ app.post("/api/image", async (req, res) => {
   else if (asksMotorcycle) subjectLock = "MAIN SUBJECT MUST BE A MOTORCYCLE with an engine and motorcycle frame. It is NOT a bicycle, pedal cycle, or car.";
   else if (asksExplicitPerson) subjectLock = "MAIN SUBJECT MUST BE A REALISTIC HUMAN PERSON. The image must clearly show a human being, with a recognizable human face and natural human anatomy. Do not generate a car, vehicle, machine, animal, object, or landscape as the main subject.";
 
-  const noPeople = !asksExplicitPerson;
+  const noPeople = /(?:no people|without people|no humans|মানুষ ছাড়া|মানুষ ছাড়া|কেউ থাকবে না|কোনো মানুষ নয়|কোনো মানুষ থাকবে না)/i.test(userPrompt);
   let translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, noPeople);
   // If Gemini translation is unavailable for a Bengali human-photo request, use a clear English fallback.
   if (asksExplicitPerson && !asksCar && !asksBicycle && !asksMotorcycle &&
@@ -239,7 +244,7 @@ app.post("/api/image", async (req, res) => {
   }
   const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
   const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
-  const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES: no rider, no driver, no pedestrian, no person sitting on or standing beside the subject. " : "Only include the people explicitly named in the request; do not add anyone else. ";
+  const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES because the user explicitly requested none. " : "Interpret the complete request and include only the people, animals, objects, and scene elements the user actually requested; do not invent or replace the main subject. ";
   const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Follow the original request literally: " + userPrompt + ". If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
   const imageKeys = getPollinationsKeys();
   try {
