@@ -189,15 +189,21 @@ app.post("/api/image/translate", async (req, res) => {
   const prompt = String(req.body?.prompt || "").trim();
   if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (prompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
-  const asksCar = /(car|cars|automobile|sedan|suv|bmw|গাড়ি|গাড়ি|কার)/i.test(prompt);
+  const asksCar = /(\\b(car|cars|automobile|sedan|suv|bmw)\\b|গাড়ি|গাড়ি|(?:^|[\\s,।.!?])কার(?=$|[\\s,।.!?]))/i.test(prompt);
   const asksBicycle = /(bicycle|cycle|সাইকেল)/i.test(prompt);
   const asksMotorcycle = /(motorcycle|motorbike|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(prompt) && !asksCar && !asksBicycle;
+  const asksExplicitPerson = /(\\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|portrait|selfie|model)\\b|মানুষ|মানুষের|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|পোর্ট্রেট)/i.test(prompt);
   let lock = "Preserve the exact requested main subject. Do not replace or add objects.";
-  if (asksCar) lock = "The main subject must remain a passenger car" + (/(bmw)/i.test(prompt) ? ", specifically a BMW car" : "") + ". Never turn it into a motorcycle, bicycle, or scooter.";
-  else if (asksBicycle) lock = "The main subject must remain a pedal bicycle, never a motorcycle, scooter, or car.";
-  else if (asksMotorcycle) lock = "The main subject must remain a motorcycle, never a bicycle or car."; 
+  if (asksCar) lock = "MAIN SUBJECT MUST BE A PASSENGER CAR. Never replace it with a human, animal, bicycle, or motorcycle.";
+  else if (asksBicycle) lock = "MAIN SUBJECT MUST BE A PEDAL BICYCLE, never a human, motorcycle, scooter, or car.";
+  else if (asksMotorcycle) lock = "MAIN SUBJECT MUST BE A MOTORCYCLE, never a human, bicycle, or car.";
+  else if (asksExplicitPerson) lock = "MAIN SUBJECT MUST BE A HUMAN PERSON, clearly showing a realistic human face and body. Never replace the person with a car, vehicle, animal, or object.";
   try {
-    const translated = await translateImagePromptToEnglish(prompt, lock, false);
+    let translated = await translateImagePromptToEnglish(prompt, lock, false);
+    const translatedHasPerson = /\\b(person|people|human|woman|man|girl|boy|couple|portrait)\\b/i.test(translated);
+    const translatedHasCar = /\\b(car|automobile|sedan|suv|vehicle|bmw)\\b/i.test(translated);
+    if (asksExplicitPerson && !asksCar && !asksBicycle && !asksMotorcycle && !translatedHasPerson) translated = "A photorealistic image of the exact human person described in the original request, with a clearly visible natural human face and anatomically correct human body. Original details: " + prompt;
+    if (asksCar && !translatedHasCar) translated = "A photorealistic image of the passenger car described in the original request. The main subject is a car, not a person. Original details: " + prompt;
     return res.json({ prompt: translated });
   } catch (err) {
     return res.status(502).json({ error: "Gemini দিয়ে ছবির নির্দেশনা অনুবাদ করা যায়নি।" });
