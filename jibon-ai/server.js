@@ -415,23 +415,6 @@ app.post("/api/image/translate", async (req, res) => {
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
   if (req.body?.imageProvider === "uncensored") return res.status(403).json({ error: "পেইড ছবি তৈরির মডেল এই অ্যাপ থেকে সরানো হয়েছে। শুধু Pollinations Free ব্যবহার করা যাবে।" });
-  if (false) {
-    if (req.body?.referenceImage?.data) return res.status(400).json({ error: "মুখের Reference Photo এখন Pollinations Image Edit-এর মাধ্যমে ব্যবহার করা যাচ্ছে। ছবি তৈরি করার আগে API হিসেবে Pollinations Free নির্বাচন করো।" });
-    if (!process.env.UNCENSORED_API_KEY) return res.status(503).json({ error: "Render Environment-এ UNCENSORED_API_KEY যোগ করো।" });
-    if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
-    if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
-    try {
-      if (req.body?.apiEnabled?.uncensored === false) return res.status(403).json({ error: "Uncensored AI Image API বন্ধ করা আছে। Settings থেকে চালু করো অথবা Pollinations নির্বাচন করো।" });
-      const translated = await translateImagePromptToEnglish(userPrompt, "Create exactly the human or subject requested by the user. Preserve the requested age, number, action, pose, clothes and scene. Photorealistic real-life camera photograph, not illustration.", false, req.body?.apiEnabled?.gemini !== false);
-      const closeFrame = /(close.?up|head.?shot|মুখের কাছ|ক্লোজ.?আপ|শুধু মুখ|মাথা ও মুখ|বুকের উপর|waist.?up|বস্ট.?শট)/i.test(userPrompt);
-      const framing = closeFrame ? "Respect the user's requested close framing. " : "DEFAULT FRAMING: full-length, head-to-toe human subject; show the complete body including both legs and feet, with comfortable space above the head and below the feet. Camera pulled back, subject not cropped, not a face-only portrait, not neck-up. ";
-      const result = await generateUncensoredImage("Ultra-photorealistic real-life photograph, professional DSLR photo, natural skin pores and realistic anatomy, true-to-life colors, natural light. Absolutely no cartoon, anime, illustration, painting, CGI, 3D render, doll-like face or plastic skin. " + framing + translated, String(req.body?.imageModel || "nano-banana-2"));
-      return res.json({ ...result, promptLanguage: "English" });
-    } catch (err) {
-      console.error("Uncensored image generation failed:", err.status || "unknown", err.message);
-      return res.status(err.status || 502).json({ error: err.message || "Uncensored AI image generation failed." });
-    }
-  }
   if (req.body?.apiEnabled?.pollinations === false) return res.status(403).json({ error: "Pollinations Image API বন্ধ করা আছে। Settings থেকে চালু করো অথবা Uncensored AI নির্বাচন করো।" });
   if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
