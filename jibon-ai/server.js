@@ -460,7 +460,7 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople, 
   const task = (async () => {
   for (let keyOffset = 0; keyOffset < keys.length; keyOffset++) {
     const keyIndex = (geminiKeyIndex + keyOffset) % keys.length;
-    for (const model of models) {
+    for (const model of models.slice(0, 1)) {
       try {
         const response = await fetch(`${API_ROOT}/models/${model}:generateContent`, {
           method: "POST",
@@ -469,7 +469,7 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople, 
             contents: [{ role: "user", parts: [{ text: instruction }] }],
             generationConfig: { temperature: 0, maxOutputTokens: 500 }
           }),
-          signal: AbortSignal.timeout(9000)
+          signal: AbortSignal.timeout(6500)
         });
         if (!response.ok) {
           if ([401, 403, 429].includes(response.status) && keys.length > 1) {
@@ -720,13 +720,13 @@ app.post("/api/image", async (req, res) => {
         // /image/models already scopes the catalog to image-capable models; only exclude explicit video-only entries.
         return id && !triedModels.has(id) && !videoOnly;
       });
-      for (const m of models) {
+      for (const m of models.slice(0, 2)) {
         const modelId = m.id || m.name || m.model;
         triedModels.add(modelId);
         const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(modelId) + "&width=768&height=1152&seed=" + imageSeed + "&nologo=true";
         let response;
         try {
-          response = await fetch(url, { headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*", "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(150000) });
+          response = await fetch(url, { headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*", "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(90000) });
         } catch (e) { console.warn("Free model request failed:", modelId, e.name); continue; }
         if (response.ok) {
           const contentType = response.headers.get("content-type") || "image/jpeg";
@@ -751,6 +751,8 @@ app.post("/api/image", async (req, res) => {
     if (!generated) {
       const runClassicFree = async () => {
         const waitMs = Math.max(0, classicFreeNextAt - Date.now());
+        // Do not leave a user waiting behind the shared Classic Free 45-second queue.
+        if (waitMs > 8000) { classicFreeLimitHit = true; return null; }
         if (waitMs) await wait(waitMs);
         const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=1152&nologo=true&seed=" + imageSeed;
         const request = () => fetch(classicUrl, {
@@ -760,7 +762,7 @@ app.post("/api/image", async (req, res) => {
         let response;
         // Classic Free can return either 402 FREE_LIMIT or a 503 temporary
         // overload/rate-limit response. Honor Retry-After and retry a few times.
-        for (let retry = 0; retry < 4; retry++) {
+        for (let retry = 0; retry < 1; retry++) {
           response = await request();
           if (response.ok) break;
           const bodyText = await response.clone().text().catch(() => "");
@@ -808,7 +810,7 @@ app.post("/api/image", async (req, res) => {
     }
     if (!generated) {
       console.error("No free image model succeeded:", lastStatus, lastErrorText.slice(0, 180));
-      if (classicFreeLimitHit) return res.status(429).json({ error: "Pollinations Classic Free সার্ভার সাময়িকভাবে ব্যস্ত বা rate-limited। স্বয়ংক্রিয়ভাবে কয়েকবার চেষ্টা করা হয়েছে; একটু পরে আবার চেষ্টা করো। কোনো Paid model চালানো হয়নি।", retryAfterSeconds: 30 });
+      if (classicFreeLimitHit) return res.status(429).json({ error: "Pollinations Free সার্ভার ব্যস্ত। দীর্ঘক্ষণ অপেক্ষা না করিয়ে অনুরোধ থামানো হয়েছে; ৩০–৪৫ সেকেন্ড পরে আবার চেষ্টা করো। কোনো Paid model চালানো হয়নি।", retryAfterSeconds: 45 });
       if ([401,403].includes(lastStatus)) return res.status(lastStatus).json({ error: "Pollinations Key-এর অনুমতি বা অ্যাক্সেস সমস্যা হয়েছে।" });
       if (lastStatus === 429) return res.status(429).json({ error: "Pollinations Free মডেলের rate limit শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করো।" });
       if (lastStatus === 402) return res.status(402).json({ error: "এই Key-তে Free Quest access বা যোগ্য balance নেই। কোনো Paid মডেল চালানো হয়নি। Pollinations Quests-এ Free credit পাওয়া যায় কি না দেখো।" });
