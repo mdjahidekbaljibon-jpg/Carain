@@ -259,7 +259,7 @@ app.post("/api/image/translate", async (req, res) => {
   const asksCar = /(\b(car|cars|automobile|sedan|suv|bmw)\b|গাড়ি|গাড়ি|(?:^|[\s,।.!?])কার(?=$|[\s,।.!?]))/i.test(prompt);
   const asksBicycle = /(bicycle|cycle|সাইকেল)/i.test(prompt);
   const asksMotorcycle = /(motorcycle|motorbike|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(prompt) && !asksCar && !asksBicycle;
-  const asksExplicitPerson = /(\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|portrait|selfie|model)\b|মানুষ|মানুষের|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|পোর্ট্রেট)/i.test(prompt);
+  const asksChild = /(\b(baby|babies|infant|toddler|child|children|kid|kids)\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(prompt);\n  const asksExplicitPerson = asksChild || /(\\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|portrait|selfie|model)\\b|মানুষ|মানুষের|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|পোর্ট্রেট)/i.test(prompt);
   let lock = "Preserve the exact requested main subject. Do not replace or add objects.";
   if (asksCar) lock = "MAIN SUBJECT MUST BE A PASSENGER CAR. Never replace it with a human, animal, bicycle, or motorcycle.";
   else if (asksBicycle) lock = "MAIN SUBJECT MUST BE A PEDAL BICYCLE, never a human, motorcycle, scooter, or car.";
@@ -270,9 +270,9 @@ app.post("/api/image/translate", async (req, res) => {
     let translated = needsPromptTranslation(prompt)
       ? await translateImagePromptToEnglish(prompt, lock, false)
       : prompt;
-    const translatedHasPerson = /\b(person|people|human|woman|man|girl|boy|couple|portrait)\b/i.test(translated);
+    const translatedHasPerson = /\b(person|people|human|woman|man|girl|boy|child|children|baby|infant|toddler|kid|couple|portrait)\b/i.test(translated);
     const translatedHasCar = /\b(car|automobile|sedan|suv|vehicle|bmw)\b/i.test(translated);
-    if (asksExplicitPerson && !asksCar && !asksBicycle && !asksMotorcycle && !translatedHasPerson) translated = "A photorealistic image of the exact human person described in the original request, with a clearly visible natural human face and anatomically correct human body. Original details: " + prompt;
+    if (asksExplicitPerson && !asksCar && !asksBicycle && !asksMotorcycle && !translatedHasPerson) translated = asksChild ? "A photorealistic image of the child or baby explicitly requested by the user. Main subject: a human child, not an animal. Preserve the original requested details." : "A photorealistic image of the exact human person described in the original request, with a clearly visible natural human face and anatomically correct human body. Original details: " + prompt;
     if (asksCar && !translatedHasCar) translated = "A photorealistic image of the passenger car described in the original request. The main subject is a car, not a person. Original details: " + prompt;
     return res.json({ prompt: translated });
   } catch (err) {
@@ -292,7 +292,7 @@ app.post("/api/image", async (req, res) => {
   const asksCar = /(\b(car|cars|automobile|sedan|suv|bmw)\b|গাড়ি|গাড়ি|গারি|gari)/i.test(userPrompt);
   const asksBicycle = /(\b(bicycle|cycle)\b|সাইকেল)/i.test(userPrompt);
   const asksMotorcycle = /(\b(motorcycle|motorbike)\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(userPrompt) && !asksCar && !asksBicycle;
-  const asksExplicitPerson = /(\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\b|মানুষ|মানুষের ছবি|একজন মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
+  const asksChild = /(\b(baby|babies|infant|toddler|child|children|kid|kids)\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(userPrompt);\n  const asksExplicitPerson = asksChild || /(\\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\\b|মানুষ|মানুষের ছবি|একজন মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
 
   let subjectLock = "Reproduce the exact main subject stated by the user. Do not substitute a different subject.";
   if (asksCar) subjectLock = "MAIN SUBJECT MUST BE A PASSENGER CAR" + (/\bbmw\b/i.test(userPrompt) ? ", specifically a BMW car" : "") + ". It must visibly have a car body and four wheels. It is NOT a motorcycle, motorbike, bicycle, cycle, or scooter.";
@@ -314,10 +314,10 @@ app.post("/api/image", async (req, res) => {
       /[\u0980-\u09FF]/.test(translatedPrompt)) {
     translatedPrompt = "A photorealistic image of one adult human person, clearly visible with a natural realistic face, anatomically correct human body, natural skin texture, and realistic photography. The main subject must be a human being.";
   }
-  const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
+  const childSubjectPrefix = asksChild ? "The main subject is one human baby/child, not an animal; natural child face and body. " : "";\n  const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
   const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES because the user explicitly requested none. " : "Interpret the complete request and include only the people, animals, objects, and scene elements the user actually requested; do not invent or replace the main subject. ";
-  const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Do not substitute the requested main subject, change the requested action, or add unrelated objects or scenery. " + stylePrefix + safetyStyle + "Follow the user's exact scene and details: " + translatedPrompt + ". The user's requested subject, action, clothing, pose, colors, location, and background take priority over artistic additions. Do not invent a different scene.";
+  const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Do not substitute the requested main subject, change the requested action, or add unrelated objects or scenery. " + childSubjectPrefix + stylePrefix + safetyStyle + "Follow the user's exact scene and details: " + translatedPrompt + ". The user's requested subject, action, clothing, pose, colors, location, and background take priority over artistic additions. Do not invent a different scene.";
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
   const imageKeys = getPollinationsKeys();
