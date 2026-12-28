@@ -300,6 +300,7 @@ app.post("/api/image", async (req, res) => {
   if (asksCar) subjectLock = "MAIN SUBJECT MUST BE A PASSENGER CAR" + (/\bbmw\b/i.test(userPrompt) ? ", specifically a BMW car" : "") + ". It must visibly have a car body and four wheels. It is NOT a motorcycle, motorbike, bicycle, cycle, or scooter.";
   else if (asksBicycle) subjectLock = "MAIN SUBJECT MUST BE A PEDAL BICYCLE with two wheels, pedals, frame, handlebars, and saddle. It is NOT a motorcycle, motorbike, scooter, or car.";
   else if (asksMotorcycle) subjectLock = "MAIN SUBJECT MUST BE A MOTORCYCLE with an engine and motorcycle frame. It is NOT a bicycle, pedal cycle, or car.";
+  else if (asksChild) subjectLock = "MAIN SUBJECT MUST BE A HUMAN BABY OR CHILD exactly as requested. Show a clearly recognizable real human child with natural human anatomy. NEVER generate an elephant, animal, toy, cartoon animal, vehicle, or landscape as the main subject.";
   else if (asksExplicitPerson) subjectLock = "MAIN SUBJECT MUST BE A REALISTIC HUMAN PERSON. The image must clearly show a human being, with a recognizable human face and natural human anatomy. Do not generate a car, vehicle, machine, animal, object, or landscape as the main subject.";
 
   const noPeople = /(?:no people|without people|no humans|মানুষ ছাড়া|মানুষ ছাড়া|কেউ থাকবে না|কোনো মানুষ নয়|কোনো মানুষ থাকবে না)/i.test(userPrompt);
@@ -317,8 +318,8 @@ app.post("/api/image", async (req, res) => {
     translatedPrompt = "A photorealistic image of one adult human person, clearly visible with a natural realistic face, anatomically correct human body, natural skin texture, and realistic photography. The main subject must be a human being.";
   }
   const childSubjectPrefix = asksChild ? "The main subject is one human baby/child, not an animal; natural child face and body. " : "";
-  const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
-  const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
+  const stylePrefix = !asksChild && asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : !asksChild && asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
+  const safetyStyle = !asksChild && asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES because the user explicitly requested none. " : "Interpret the complete request and include only the people, animals, objects, and scene elements the user actually requested; do not invent or replace the main subject. ";
   const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Do not substitute the requested main subject, change the requested action, or add unrelated objects or scenery. " + childSubjectPrefix + stylePrefix + safetyStyle + "Follow the user's exact scene and details: " + translatedPrompt + ". The user's requested subject, action, clothing, pose, colors, location, and background take priority over artistic additions. Do not invent a different scene.";
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
