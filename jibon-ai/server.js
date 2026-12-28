@@ -123,6 +123,73 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
   }
   throw lastError || new Error("Gemini থেকে উত্তর পাওয়া যায়নি।");
 }
+
+// Uncensored AI image API helpers. Secrets remain server-side in Render Environment.
+const UNCENSORED_API_ROOT = "https://api.uncensored.com/api/v1";
+const UNCENSORED_IMAGE_MODELS = [
+  { id: "nano-banana-2", name: "Nano Banana 2", price: "$0.10 (1K/2K), $0.20 (4K)" },
+  { id: "flux-2-pro", name: "Flux 2 Pro", price: "$0.10 / image" },
+  { id: "seedream-v5", name: "Seedream v5", price: "$0.10 / image" },
+  { id: "gpt-image-2", name: "GPT Image 2", price: "$0.10 / image" },
+  { id: "z-image-uncensored", name: "Z Image Uncensored", price: "$0.10 / image" },
+  { id: "realism-2", name: "Realism 2.0", price: "$0.20 / image" },
+  { id: "wan-2.7-text-to-image", name: "Wan 2.7 Text-to-Image", price: "$0.10 / image" },
+  { id: "h3-image", name: "H3 Image", price: "$0.10 (1K/2K), $0.20 (4K)" },
+  { id: "z-image-turbo", name: "Z Image Turbo", price: "$0.20 / image" }
+];
+async function uncensoredRequest(pathname, options = {}) {
+  const key = process.env.UNCENSORED_API_KEY;
+  if (!key) { const e = new Error("Render Environment-এ UNCENSORED_API_KEY যোগ করা হয়নি।"); e.status = 503; throw e; }
+  const response = await fetch(UNCENSORED_API_ROOT + pathname, {
+    ...options,
+    headers: { "x-api-key": key, "Content-Type": "application/json", ...(options.headers || {}) },
+    signal: options.signal || AbortSignal.timeout(30000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = data?.error?.message || data?.message || data?.error || "Uncensored AI API error";
+    const e = new Error(response.status === 402 ? "Uncensored AI API balance যথেষ্ট নেই।" : String(message).slice(0, 220));
+    e.status = response.status; throw e;
+  }
+  return data;
+}
+async function generateUncensoredImage(prompt, model) {
+  if (!UNCENSORED_IMAGE_MODELS.some(m => m.id === model)) throw Object.assign(new Error("নির্বাচিত Image Model সঠিক নয়।"), { status: 400 });
+  const accepted = await uncensoredRequest("/images/generations", { method: "POST", body: JSON.stringify({ prompt: prompt.slice(0, 2000), model, image_width: 1024, image_height: 1024 }) });
+  const jobId = accepted.job_id;
+  let statusUrl = accepted.status_url;
+  if (!statusUrl && jobId) statusUrl = UNCENSORED_API_ROOT + "/images/generation/jobs/" + encodeURIComponent(jobId);
+  if (!statusUrl || !jobId) throw Object.assign(new Error("Uncensored AI job ID পাওয়া যায়নি।"), { status: 502 });
+  const expectedPrefix = "https://api.uncensored.com/api/v1/images/generation/jobs/";
+  if (!statusUrl.startsWith(expectedPrefix)) throw Object.assign(new Error("API status URL নিরাপত্তার কারণে গ্রহণ করা হয়নি।"), { status: 502 });
+  for (let i = 0; i < 20; i++) {
+    await wait(2500);
+    const statusResponse = await fetch(statusUrl, { headers: { "x-api-key": process.env.UNCENSORED_API_KEY, "Accept": "application/json" }, signal: AbortSignal.timeout(20000) });
+    const state = await statusResponse.json().catch(() => ({}));
+    if (!statusResponse.ok) throw Object.assign(new Error(state?.error?.message || "Image job status পাওয়া যায়নি।"), { status: statusResponse.status });
+    if (state.status === "failed" || state.status === "error") throw Object.assign(new Error(state.error || state.message || "ছবি তৈরি ব্যর্থ হয়েছে।"), { status: 502 });
+    if (state.status === "completed" || state.image_url) {
+      const imageUrl = state.image_url || state.output?.image_url || state.result?.image_url;
+      if (!imageUrl || !/^https:\/\//i.test(imageUrl)) throw Object.assign(new Error("তৈরি ছবির লিংক পাওয়া যায়নি।"), { status: 502 });
+      const imageResponse = await fetch(imageUrl, { headers: { "Accept": "image/*" }, signal: AbortSignal.timeout(30000) });
+      if (!imageResponse.ok) throw Object.assign(new Error("তৈরি ছবি ডাউনলোড করা যায়নি।"), { status: 502 });
+      const contentType = imageResponse.headers.get("content-type") || "image/jpeg";
+      if (!contentType.startsWith("image/")) throw Object.assign(new Error("API থেকে ছবির বদলে অন্য ডেটা এসেছে।"), { status: 502 });
+      const buffer = Buffer.from(await imageResponse.arrayBuffer());
+      if (!buffer.length || buffer.length > 15 * 1024 * 1024) throw Object.assign(new Error("ছবির ফাইল খালি বা অতিরিক্ত বড়।"), { status: 502 });
+      return { image: "data:" + contentType + ";base64," + buffer.toString("base64"), model, provider: "Uncensored AI" };
+    }
+  }
+  throw Object.assign(new Error("ছবি তৈরিতে সময় বেশি লাগছে। একটু পরে আবার চেষ্টা করো।"), { status: 504 });
+}
+app.get("/api/uncensored/models", (_req, res) => res.json({ configured: Boolean(process.env.UNCENSORED_API_KEY), models: UNCENSORED_IMAGE_MODELS }));
+app.get("/api/uncensored/balance", async (_req, res) => {
+  try {
+    const data = await uncensoredRequest("/billing/balance", { method: "GET", headers: { "Accept": "application/json" } });
+    res.json({ ok: true, balance_usd: data.available_usd ?? data.balance_usd ?? null, held_usd: data.held_usd ?? 0, available_usd: data.available_usd ?? data.balance_usd ?? null });
+  } catch (err) { res.status(err.status || 502).json({ ok: false, configured: Boolean(process.env.UNCENSORED_API_KEY), error: err.message }); }
+});
+
 app.get("/api/status", (_req, res) => {
   const ready = getGeminiKeys().length > 0;
   const imageReady = true;
@@ -279,6 +346,19 @@ app.post("/api/image/translate", async (req, res) => {
 });
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
+  if (req.body?.imageProvider === "uncensored") {
+    if (!process.env.UNCENSORED_API_KEY) return res.status(503).json({ error: "Render Environment-এ UNCENSORED_API_KEY যোগ করো।" });
+    if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
+    if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
+    try {
+      const translated = await translateImagePromptToEnglish(userPrompt, "Create exactly the human or subject requested by the user. Preserve the requested age, number, action, pose, clothes and scene. Photorealistic image.", false);
+      const result = await generateUncensoredImage(translated, String(req.body?.imageModel || "nano-banana-2"));
+      return res.json({ ...result, promptLanguage: "English" });
+    } catch (err) {
+      console.error("Uncensored image generation failed:", err.status || "unknown", err.message);
+      return res.status(err.status || 502).json({ error: err.message || "Uncensored AI image generation failed." });
+    }
+  }
   if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
 
