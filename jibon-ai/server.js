@@ -464,6 +464,46 @@ app.post("/api/image", async (req, res) => {
   const closeFrame = /(close.?up|head.?shot|মুখের কাছ|ক্লোজ.?আপ|শুধু মুখ|মাথা ও মুখ|বুকের উপর|waist.?up|বস্ট.?শট)/i.test(userPrompt);
   const framingLock = closeFrame ? "Respect the user's explicitly requested close framing. " : "DEFAULT FRAMING: full-length, head-to-toe human subject; show the complete body including both legs and feet, with comfortable space above the head and below the feet. Use a pulled-back camera and a vertical full-body composition. Never crop at the neck, shoulders, chest, waist, knees, or feet; never create a face-only or neck-up portrait unless explicitly requested. ";
   const prompt = "Create exactly ONE ultra-photorealistic real-life photograph, not artwork. STYLE LOCK: professional full-frame DSLR photography, natural human skin texture with visible pores and fine details, realistic eyes and hair strands, physically accurate anatomy, natural lighting, true-to-life colors, realistic shadows, authentic photographic depth of field, documentary/editorial photo quality. STRICTLY NO cartoon, anime, illustration, 3D render, CGI, game graphics, painting, drawing, plastic skin, doll face, toy-like appearance, exaggerated eyes, fantasy styling, or artificial smooth surfaces. COMPOSITION RULES: " + framingLock + "FULL-BODY FRAMING IS MANDATORY: show the complete human figure from the very top of the head to the soles of both feet, with both arms, hands, legs and feet fully visible. Use a distant full-length long shot with the camera at least several meters away and a vertical 2:3 portrait frame. Keep the entire person small enough to fit comfortably, occupying only about 55-65 percent of the image height; leave generous empty space above the head and below the feet. Keep the person centered. NEVER crop, cut off, hide, or place outside the frame any part of the head, hair, shoulders, arms, hands, waist, legs, knees, ankles, or feet. Do not use close-up, medium shot, bust shot, waist-up, knee-up, or portrait framing unless the user explicitly asks for it. If the requested pose risks cropping, zoom the camera farther out rather than cropping. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Follow the user's exact requested human age category, number of people, action, pose, clothing, colors, and setting. Never substitute a car, vehicle, animal, toy, landscape, or object for the requested person. Do not add any car or vehicle unless explicitly present in the user's original request. " + childSubjectPrefix + stylePrefix + safetyStyle + "Human-focused interpretation of the user's original request: " + translatedPrompt + ". The result must look like an unedited real photograph captured by a professional camera; the person is the visual focus and background is simple and relevant.";
+  // Direct Google Gemini image generation is an explicit provider choice; never fall back to Pollinations.
+  if (req.body?.imageProvider === "gemini") {
+    const geminiKeys = getGeminiKeys();
+    if (!geminiKeys.length) return res.status(503).json({ error: "Gemini Image-এর জন্য Render Environment-এ GEMINI_API_KEY যোগ করতে হবে।" });
+    const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+    let lastGeminiError = "";
+    for (const entry of geminiKeys) {
+      try {
+        const response = await fetch(API_ROOT + "/models/" + encodeURIComponent(model) + ":generateContent", {
+          method: "POST",
+          headers: geminiHeaders(entry.key),
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: "2:3" } }
+          }),
+          signal: AbortSignal.timeout(150000)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = data?.error?.message || ("HTTP " + response.status);
+          lastGeminiError = response.status === 429
+            ? "Gemini Image quota/rate limit শেষ হয়েছে; কিছুক্ষণ পরে চেষ্টা করো।"
+            : response.status === 400 || response.status === 404
+              ? "Gemini Image model (" + model + ") এই API Key/প্রজেক্টে উপলভ্য নয়: " + String(detail).slice(0,180)
+              : response.status === 401 || response.status === 403
+                ? "Gemini API Key বা Billing/অনুমতি পরীক্ষা করো: " + String(detail).slice(0,180)
+                : "Gemini Image ত্রুটি: " + String(detail).slice(0,180);
+          if (response.status === 429 || response.status >= 500) continue;
+          return res.status(response.status).json({ error: lastGeminiError });
+        }
+        const parts = data?.candidates?.flatMap(candidate => candidate?.content?.parts || []) || [];
+        const imagePart = parts.find(part => part?.inlineData?.data || part?.inline_data?.data);
+        const imageData = imagePart?.inlineData || imagePart?.inline_data;
+        if (!imageData?.data) { lastGeminiError = "Gemini উত্তর দিয়েছে, কিন্তু image data ফেরত দেয়নি।"; continue; }
+        const mime = ["image/png","image/jpeg","image/webp"].includes(imageData.mimeType || imageData.mime_type) ? (imageData.mimeType || imageData.mime_type) : "image/png";
+        return res.json({ image: "data:" + mime + ";base64," + imageData.data, provider: "Google Gemini Image", model, paidBalanceUsed: true, promptLanguage: "English" });
+      } catch (error) { lastGeminiError = error.message || "Gemini Image সংযোগ ব্যর্থ হয়েছে।"; }
+    }
+    return res.status(502).json({ error: lastGeminiError || "Gemini Image তৈরি করতে পারেনি।" });
+  }
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
   // When the Pollinations toggle is OFF, skip all secret-key models but still try Classic Free.
