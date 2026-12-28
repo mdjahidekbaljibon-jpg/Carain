@@ -252,7 +252,7 @@ app.post("/api/image", async (req, res) => {
   const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
 
   // Lock common Bengali and English vehicle terms before translating.
-  const asksCar = /(\b(car|cars|automobile|sedan|suv|bmw)\b|গাড়ি|গাড়ি|কার)/i.test(userPrompt);
+  const asksCar = /(\b(car|cars|automobile|sedan|suv|bmw)\b|গাড়ি|গাড়ি|গারি|gari)/i.test(userPrompt);
   const asksBicycle = /(\b(bicycle|cycle)\b|সাইকেল)/i.test(userPrompt);
   const asksMotorcycle = /(\b(motorcycle|motorbike)\b|মোটরসাইকেল|মোটর বাইক|বাইক)/i.test(userPrompt) && !asksCar && !asksBicycle;
   const asksExplicitPerson = /(\b(person|people|human|humans|woman|women|man|men|girl|boy|couple|wife|girlfriend|boyfriend|portrait|selfie|model|rider|driver)\b|মানুষ|মানুষের ছবি|একজন মানুষ|মেয়ে|মহিলা|নারী|ছেলে|পুরুষ|কাপল|জুটি|বউ|প্রেমিকা|প্রেমিক|পোর্ট্রেট|আরোহী|চালক)/i.test(userPrompt);
