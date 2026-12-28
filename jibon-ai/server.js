@@ -212,7 +212,22 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
       }
     }
   }
-  // Keep the exact original request rather than inventing a different subject.
+  // Secondary free translation fallback: use Google Translate only if Gemini keys/models fail.
+  // Gemini remains the primary translator and the configured Gemini chat provider is unchanged.
+  try {
+    const translateUrl = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + encodeURIComponent(userPrompt);
+    const response = await fetch(translateUrl, { signal: AbortSignal.timeout(8000) });
+    if (response.ok) {
+      const data = await response.json().catch(() => null);
+      const fallback = Array.isArray(data?.[0]) ? data[0].map(part => part?.[0] || "").join("").trim() : "";
+      if (fallback && !/[\\u0980-\\u09FF]/.test(fallback)) {
+        setUsrsCache(cacheKey, fallback);
+        return fallback;
+      }
+    }
+  } catch (err) {
+    console.warn("Secondary image-prompt translation unavailable:", err.name || "error");
+  }
   return userPrompt;
   })();
   usrsInflight.set(cacheKey, task);
@@ -267,7 +282,7 @@ app.post("/api/image", async (req, res) => {
   const noPeople = /(?:no people|without people|no humans|মানুষ ছাড়া|মানুষ ছাড়া|কেউ থাকবে না|কোনো মানুষ নয়|কোনো মানুষ থাকবে না)/i.test(userPrompt);
   let translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, noPeople);
   // Never send untranslated Bengali/Banglish to an image model: it can hallucinate an unrelated scene.
-  if (/[\\u0980-\\u09FF]/.test(translatedPrompt)) {
+  if (/[\u0980-\u09FF]/.test(translatedPrompt)) {
     return res.status(503).json({ error: "ছবির নির্দেশনাটি নির্ভুলভাবে ইংরেজিতে বোঝা যায়নি, তাই ভুল ছবি না দিয়ে থামানো হয়েছে। একই নির্দেশনা আবার চেষ্টা করো।" });
   }
   // If Gemini translation is unavailable for a Bengali human-photo request, use a clear English fallback.
