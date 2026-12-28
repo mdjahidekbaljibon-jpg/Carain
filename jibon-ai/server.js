@@ -165,13 +165,13 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
         let reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
         if (!reply) { lastError = Object.assign(new Error("Gemini কোনো উত্তর দেয়নি। আবার চেষ্টা করো।"), { status: 502 }); break; }
         let memoryUpdates = [], memoryRemovals = [];
-        const memoryTags = [...reply.matchAll(/<JIBON_MEMORY>([\\s\\S]*?)<\\/JIBON_MEMORY>/gi)];
+        const memoryTags = [...reply.matchAll(/<JIBON_MEMORY>([\s\S]*?)<\/JIBON_MEMORY>/gi)];
         for (const tag of memoryTags) {
           const line = tag[1].trim();
           if (/^ADD:/i.test(line)) memoryUpdates.push(line.replace(/^ADD:/i, "").trim().slice(0, 300));
           if (/^REMOVE:/i.test(line)) memoryRemovals.push(line.replace(/^REMOVE:/i, "").trim().slice(0, 300));
         }
-        if (memoryTags.length) reply = reply.replace(/<JIBON_MEMORY>[\\s\\S]*?<\\/JIBON_MEMORY>/gi, "").trim();
+        if (memoryTags.length) reply = reply.replace(/<JIBON_MEMORY>[\s\S]*?<\/JIBON_MEMORY>/gi, "").trim();
         return { reply, memoryUpdates: memoryUpdates.slice(0, 10), memoryRemovals: memoryRemovals.slice(0, 10), model, fallbackUsed: i > 0 };
       } catch (err) {
         if (err.name === "TimeoutError" || err.name === "AbortError") {
