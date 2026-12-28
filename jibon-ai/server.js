@@ -293,7 +293,7 @@ app.get("/api/browser-search", async (req, res) => {
   try {
     const results = await searchInternet("site:youtube.com/watch " + query);
     res.set("Cache-Control", "no-store");
-    res.json({ results: results.filter(item => /youtube\\.com\\/(?:watch|shorts)/i.test(item.url)).slice(0, 6) });
+    res.json({ results: results.filter(item => /youtube\.com\/(?:watch|shorts)/i.test(item.url)).slice(0, 6) });
   } catch (error) {
     res.status(error.status || 502).json({ error: error.message || "YouTube সার্চ করা যাচ্ছে না।" });
   }
