@@ -392,6 +392,54 @@ app.post("/api/image", async (req, res) => {
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
   const imageKeys = getPollinationsKeys();
   try {
+    const referenceImage = req.body?.referenceImage;
+    if (referenceImage?.data) {
+      if (!imageKeys.length) return res.status(503).json({ error: "মুখের রেফারেন্স ব্যবহার করতে Pollinations Secret API Key প্রয়োজন।" });
+      if (String(referenceImage.data).length > 12_000_000) return res.status(413).json({ error: "রেফারেন্স ছবিটি অনেক বড়। Profile থেকে ছোট ছবি আপলোড করো।" });
+      const mimeType = ["image/jpeg","image/png","image/webp"].includes(referenceImage.mimeType) ? referenceImage.mimeType : "image/jpeg";
+      const imageBuffer = Buffer.from(String(referenceImage.data), "base64");
+      if (!imageBuffer.length) return res.status(400).json({ error: "রেফারেন্স ছবিটি পড়া যাচ্ছে না। Profile থেকে আবার আপলোড করো।" });
+      const editPrompt = "Use the uploaded reference photo as the identity reference for the person's face. Preserve the same recognizable facial identity, face shape, eyes, eyebrows, nose, lips, skin tone and hairline. Do not copy the original photo composition or watermark; create a new standalone photograph with the user's requested pose, outfit, background and scene. " + prompt;
+      let editResult = null, editError = "";
+      for (let offset = 0; offset < imageKeys.length && !editResult; offset++) {
+        const keyIndex = (pollinationsKeyIndex + offset) % imageKeys.length;
+        const entry = imageKeys[keyIndex];
+        try {
+          const form = new FormData();
+          form.append("image", new Blob([imageBuffer], { type: mimeType }), mimeType === "image/png" ? "reference.png" : mimeType === "image/webp" ? "reference.webp" : "reference.jpg");
+          form.append("prompt", editPrompt.slice(0, 8000));
+          form.append("model", "google/gemini-2.5-flash-image");
+          form.append("size", "768x1152");
+          form.append("response_format", "b64_json");
+          const editResponse = await fetch("https://gen.pollinations.ai/v1/images/edits", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + entry.key },
+            body: form,
+            signal: AbortSignal.timeout(150000)
+          });
+          const editData = await editResponse.json().catch(() => ({}));
+          if (!editResponse.ok) {
+            editError = String(editData?.error?.message || editData?.message || "Reference image edit failed").slice(0, 240);
+            console.warn("Pollinations reference edit failed:", editResponse.status, editError);
+            if ([401,403,402,429].includes(editResponse.status)) break;
+            continue;
+          }
+          const item = editData?.data?.[0] || editData?.output?.[0] || {};
+          if (item.b64_json) {
+            editResult = { buffer: Buffer.from(item.b64_json, "base64"), contentType: "image/png", modelId: editData.model || "google/gemini-2.5-flash-image", keyIndex };
+          } else if (item.url) {
+            const imageResponse = await fetch(item.url, { headers: { "Accept": "image/*" }, signal: AbortSignal.timeout(45000) });
+            if (imageResponse.ok && (imageResponse.headers.get("content-type") || "").startsWith("image/")) {
+              editResult = { buffer: Buffer.from(await imageResponse.arrayBuffer()), contentType: imageResponse.headers.get("content-type") || "image/png", modelId: editData.model || "google/gemini-2.5-flash-image", keyIndex };
+            }
+          }
+          if (!editResult) editError = "Reference edit returned no image data";
+        } catch (e) { editError = e.message || "Reference edit request failed"; }
+      }
+      if (!editResult?.buffer?.length) return res.status(502).json({ error: "রেফারেন্স মুখসহ ছবি তৈরি হয়নি: " + (editError || "এই মডেলে image edit পাওয়া যাচ্ছে না।") });
+      pollinationsKeyIndex = editResult.keyIndex;
+      return res.json({ image: "data:" + editResult.contentType + ";base64," + editResult.buffer.toString("base64"), provider: "Pollinations Image Edit", model: editResult.modelId, paidBalanceUsed: false, referenceUsed: true, promptLanguage: "English" });
+    }
     // Ask Pollinations for models that are explicitly free and Quest-eligible.
     let generated = null;
     let lastStatus = 503;
