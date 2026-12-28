@@ -155,7 +155,7 @@ async function uncensoredRequest(pathname, options = {}) {
 }
 async function generateUncensoredImage(prompt, model) {
   if (!UNCENSORED_IMAGE_MODELS.some(m => m.id === model)) throw Object.assign(new Error("নির্বাচিত Image Model সঠিক নয়।"), { status: 400 });
-  const accepted = await uncensoredRequest("/images/generations", { method: "POST", body: JSON.stringify({ prompt: prompt.slice(0, 2000), model, image_width: 1024, image_height: 1024 }) });
+  const accepted = await uncensoredRequest("/images/generations", { method: "POST", body: JSON.stringify({ prompt: prompt.slice(0, 2000), model, image_width: 768, image_height: 1152 }) });
   const jobId = accepted.job_id;
   let statusUrl = accepted.status_url;
   if (!statusUrl && jobId) statusUrl = UNCENSORED_API_ROOT + "/images/generation/jobs/" + encodeURIComponent(jobId);
@@ -387,7 +387,7 @@ app.post("/api/image", async (req, res) => {
   const peopleLock = "HUMAN-CENTRIC MODE: the requested human must be the only main subject, centered and large in frame. Do not add cars, motorcycles, bicycles, animals, or unrelated objects unless the user explicitly asks for them. If the user asks for a baby/child, show a clearly recognizable human baby/child only, not an adult, animal, toy, or vehicle. No car beside or behind the child unless explicitly requested. ";
   const closeFrame = /(close.?up|head.?shot|মুখের কাছ|ক্লোজ.?আপ|শুধু মুখ|মাথা ও মুখ|বুকের উপর|waist.?up|বস্ট.?শট)/i.test(userPrompt);
   const framingLock = closeFrame ? "Respect the user's explicitly requested close framing. " : "DEFAULT FRAMING: full-length, head-to-toe human subject; show the complete body including both legs and feet, with comfortable space above the head and below the feet. Use a pulled-back camera and a vertical full-body composition. Never crop at the neck, shoulders, chest, waist, knees, or feet; never create a face-only or neck-up portrait unless explicitly requested. ";
-  const prompt = "Create exactly ONE ultra-photorealistic real-life photograph, not artwork. STYLE LOCK: professional full-frame DSLR photography, natural human skin texture with visible pores and fine details, realistic eyes and hair strands, physically accurate anatomy, natural lighting, true-to-life colors, realistic shadows, authentic photographic depth of field, documentary/editorial photo quality. STRICTLY NO cartoon, anime, illustration, 3D render, CGI, game graphics, painting, drawing, plastic skin, doll face, toy-like appearance, exaggerated eyes, fantasy styling, or artificial smooth surfaces. COMPOSITION RULES: " + framingLock + "The requested human person is the unmistakable main and dominant subject, centered and clearly visible, with no unrelated subjects or props. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Follow the user's exact requested human age category, number of people, action, pose, clothing, colors, and setting. Never substitute a car, vehicle, animal, toy, landscape, or object for the requested person. Do not add any car or vehicle unless explicitly present in the user's original request. " + childSubjectPrefix + stylePrefix + safetyStyle + "Human-focused interpretation of the user's original request: " + translatedPrompt + ". The result must look like an unedited real photograph captured by a professional camera; the person is the visual focus and background is simple and relevant.";
+  const prompt = "Create exactly ONE ultra-photorealistic real-life photograph, not artwork. STYLE LOCK: professional full-frame DSLR photography, natural human skin texture with visible pores and fine details, realistic eyes and hair strands, physically accurate anatomy, natural lighting, true-to-life colors, realistic shadows, authentic photographic depth of field, documentary/editorial photo quality. STRICTLY NO cartoon, anime, illustration, 3D render, CGI, game graphics, painting, drawing, plastic skin, doll face, toy-like appearance, exaggerated eyes, fantasy styling, or artificial smooth surfaces. COMPOSITION RULES: " + framingLock + "The requested human person is the unmistakable main and dominant subject, centered and clearly visible, but keep the entire person comfortably inside the frame rather than filling it with the face. Use a full-length long shot, camera several meters away, subject occupies about 65-75 percent of image height, both feet visible with ground below, and clear space above the head. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Follow the user's exact requested human age category, number of people, action, pose, clothing, colors, and setting. Never substitute a car, vehicle, animal, toy, landscape, or object for the requested person. Do not add any car or vehicle unless explicitly present in the user's original request. " + childSubjectPrefix + stylePrefix + safetyStyle + "Human-focused interpretation of the user's original request: " + translatedPrompt + ". The result must look like an unedited real photograph captured by a professional camera; the person is the visual focus and background is simple and relevant.";
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
   const imageKeys = getPollinationsKeys();
@@ -435,7 +435,7 @@ app.post("/api/image", async (req, res) => {
       for (const m of models) {
         const modelId = m.id || m.name || m.model;
         triedModels.add(modelId);
-        const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(modelId) + "&width=1024&height=1024&seed=" + imageSeed + "&nologo=true";
+        const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(modelId) + "&width=768&height=1152&seed=" + imageSeed + "&nologo=true";
         let response;
         try {
           response = await fetch(url, { headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*", "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(150000) });
@@ -462,7 +462,7 @@ app.post("/api/image", async (req, res) => {
       const runClassicFree = async () => {
         const waitMs = Math.max(0, classicFreeNextAt - Date.now());
         if (waitMs) await wait(waitMs);
-        const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true&seed=" + imageSeed;
+        const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=1152&nologo=true&seed=" + imageSeed;
         const request = () => fetch(classicUrl, {
           headers: { "Accept": "application/json", "Cache-Control": "no-cache" },
           signal: AbortSignal.timeout(90000)
