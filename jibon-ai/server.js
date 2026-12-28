@@ -598,18 +598,24 @@ app.post("/api/image", async (req, res) => {
           headers: { "Accept": "application/json", "Cache-Control": "no-cache" },
           signal: AbortSignal.timeout(90000)
         });
-        let response = await request();
-        if (response.status === 402) {
+        let response;
+        // Classic Free can return either 402 FREE_LIMIT or a 503 temporary
+        // overload/rate-limit response. Honor Retry-After and retry a few times.
+        for (let retry = 0; retry < 4; retry++) {
+          response = await request();
+          if (response.ok) break;
           const bodyText = await response.clone().text().catch(() => "");
-          if (/FREE_LIMIT|45 seconds|free limit|rate limit/i.test(bodyText)) {
-            const retryHeader = Number(response.headers.get("retry-after"));
-            const match = bodyText.match(/retry after\\s+(\\d+)\\s*s/i);
-            const retrySeconds = Math.min(90, Math.max(1, retryHeader || Number(match?.[1]) || 45));
-            classicFreeNextAt = Date.now() + retrySeconds * 1000;
-            console.warn("Classic Free IP limit reached; retrying after", retrySeconds, "seconds");
-            await wait(retrySeconds * 1000);
-            response = await request();
-          }
+          const limited = /FREE_LIMIT|45 seconds|free limit|rate limit|at its limit right now|retry after/i.test(bodyText);
+          const retryableLimit = limited && ([402, 429, 503].includes(response.status));
+          if (!retryableLimit) break;
+          const retryHeader = Number(response.headers.get("retry-after"));
+          const match = bodyText.match(/retry after\\s+(\\d+)\\s*s/i);
+          const retrySeconds = Math.min(60, Math.max(5, retryHeader || Number(match?.[1]) || 15));
+          classicFreeLimitHit = true;
+          classicFreeNextAt = Date.now() + retrySeconds * 1000;
+          console.warn("Classic Free temporarily limited; retry", retry + 1, "after", retrySeconds, "seconds; status", response.status);
+          if (retry === 3) break;
+          await wait(retrySeconds * 1000);
         }
         if (response.ok) {
           const contentType = response.headers.get("content-type") || "image/jpeg";
@@ -643,7 +649,7 @@ app.post("/api/image", async (req, res) => {
     }
     if (!generated) {
       console.error("No free image model succeeded:", lastStatus, lastErrorText.slice(0, 180));
-      if (classicFreeLimitHit) return res.status(429).json({ error: "Classic Free-তে এই IP থেকে ৪৫ সেকেন্ডে একটি ছবি তৈরি করা যায়। ৪৫ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করো।", retryAfterSeconds: 45 });
+      if (classicFreeLimitHit) return res.status(429).json({ error: "Pollinations Classic Free সার্ভার সাময়িকভাবে ব্যস্ত বা rate-limited। স্বয়ংক্রিয়ভাবে কয়েকবার চেষ্টা করা হয়েছে; একটু পরে আবার চেষ্টা করো। কোনো Paid model চালানো হয়নি।", retryAfterSeconds: 30 });
       if ([401,403].includes(lastStatus)) return res.status(lastStatus).json({ error: "Pollinations Key-এর অনুমতি বা অ্যাক্সেস সমস্যা হয়েছে।" });
       if (lastStatus === 429) return res.status(429).json({ error: "Pollinations Free মডেলের rate limit শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করো।" });
       if (lastStatus === 402) return res.status(402).json({ error: "এই Key-তে Free Quest access বা যোগ্য balance নেই। কোনো Paid মডেল চালানো হয়নি। Pollinations Quests-এ Free credit পাওয়া যায় কি না দেখো।" });
