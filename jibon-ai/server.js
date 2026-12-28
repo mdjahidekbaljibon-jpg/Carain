@@ -237,20 +237,23 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
   }
   // Last-resort Bengali/Banglish phrase handling so a simple person request
   // never fails just because external translation services are unavailable.
-  const normalized = String(userPrompt).toLocaleLowerCase().replace(/[\\s]+/g, " ").trim();
-  const simpleHumanFallbacks = [
-    { test: /একটি?\\s*(মেয়ে|মেয়ে|নারী|মহিলা)(র)?\\s*(ছবি|ফটো)|একজন\\s*(মেয়ে|মেয়ে|নারী|মহিলা)/, prompt: "A photorealistic image of one human young woman, clearly visible, with a natural realistic face and body. The woman is the main subject." },
-    { test: /একটি?\\s*(ছেলে|পুরুষ)(র)?\\s*(ছবি|ফটো)|একজন\\s*(ছেলে|পুরুষ)/, prompt: "A photorealistic image of one human young man, clearly visible, with a natural realistic face and body. The man is the main subject." },
-    { test: /বাচ্চা|শিশু|বেবি/, prompt: "A photorealistic image of one human baby or child, with a natural age-appropriate face and body. The child is the main subject." },
-    { test: /একটি?\\s*মেয়ের\\s*ছবি|একটি?\\s*মেয়ের\\s*ছবি/, prompt: "A photorealistic portrait of one human young woman, with a natural realistic face and body. The woman is the main subject." },
-    { test: /ekti?\\s*(meye|meiye|meyer)\\s*(chobi|photo)|ekjon\\s*(meye|meiye)/, prompt: "A photorealistic image of one human young woman, clearly visible, with a natural realistic face and body. The woman is the main subject." },
-    { test: /ekti?\\s*(chele|cheler)\\s*(chobi|photo)|ekjon\\s*chele/, prompt: "A photorealistic image of one human young man, clearly visible, with a natural realistic face and body. The man is the main subject." }
-  ];
-  const simpleMatch = simpleHumanFallbacks.find(item => item.test.test(normalized));
-  if (simpleMatch) {
-    const result = simpleMatch.prompt;
-    setUsrsCache(cacheKey, result);
-    return result;
+  const normalized = String(userPrompt).toLocaleLowerCase().replace(/\s+/g, " ").trim();
+  const compact = normalized.replace(/\s/g, "");
+  let simplePrompt = "";
+  if (/(একটি|একটা|একজন).*(মেয়ে|মেয়ে|মহিলা|নারী).*(ছবি|ফটো)|(মেয়ের|মেয়ের|মহিলার|নারীর)(ছবি|ফটো)/.test(compact)) {
+    simplePrompt = "A photorealistic portrait of one human young woman, clearly visible, with a natural realistic face and body. The woman is the main subject.";
+  } else if (/(একটি|একটা|একজন).*(ছেলে|পুরুষ).*(ছবি|ফটো)|(ছেলের|পুরুষের)(ছবি|ফটো)/.test(compact)) {
+    simplePrompt = "A photorealistic portrait of one human young man, clearly visible, with a natural realistic face and body. The man is the main subject.";
+  } else if (/(বাচ্চা|শিশু|বেবি)/.test(compact)) {
+    simplePrompt = "A photorealistic image of one human baby or child, with a natural age-appropriate face and body. The child is the main subject.";
+  } else if (/(ekti|ekta|ekjon).*(meye|meiye|meyer).*(chobi|photo)|(meyer)(chobi|photo)/.test(compact)) {
+    simplePrompt = "A photorealistic portrait of one human young woman, clearly visible, with a natural realistic face and body. The woman is the main subject.";
+  } else if (/(ekti|ekta|ekjon).*(chele|cheler).*(chobi|photo)|(cheler)(chobi|photo)/.test(compact)) {
+    simplePrompt = "A photorealistic portrait of one human young man, clearly visible, with a natural realistic face and body. The man is the main subject.";
+  }
+  if (simplePrompt) {
+    setUsrsCache(cacheKey, simplePrompt);
+    return simplePrompt;
   }
   return userPrompt;
   })();
