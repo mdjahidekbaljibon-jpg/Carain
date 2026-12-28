@@ -69,7 +69,7 @@
     const translatedResponse = await nativeFetch("/api/image/translate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: String(body.prompt || "") })
+      body: JSON.stringify({ prompt: String(body.prompt || ""), apiEnabled: JSON.parse(localStorage.getItem("jibonApiControlsV1") || "{}") })
     });
     const translated = await translatedResponse.json().catch(() => ({}));
     if (!translatedResponse.ok) throw new Error(translated.error || "Prompt অনুবাদ করা যায়নি।");
