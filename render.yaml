@@ -8,9 +8,25 @@ services:
     startCommand: npm start
     healthCheckPath: /api/status
     envVars:
-      - key: OPENAI_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
-      - key: OPENAI_CHAT_MODEL
-        value: gpt-4.1-mini
-      - key: OPENAI_IMAGE_MODEL
-        value: gpt-image-1
+      - key: GEMINI_API_KEY2
+        sync: false
+      - key: GEMINI_API_KEY3
+        sync: false
+      - key: GEMINI_API_KEY4
+        sync: false
+      - key: GEMINI_API_KEY5
+        sync: false
+      - key: GEMINI_CHAT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_CHAT_FALLBACK_MODEL
+        value: gemini-3.8-flash
+      - key: POLLINATIONS_API_KEY
+        sync: false
+      - key: POLLINATIONS_API_KEY2
+        sync: false
+      - key: POLLINATIONS_API_KEY3
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
