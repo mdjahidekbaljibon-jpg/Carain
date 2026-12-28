@@ -228,12 +228,12 @@ document.getElementById("browserExternal")?.addEventListener("click",()=>{if(cur
 const videoAddress=document.getElementById("videoAddress"),videoPlayer=document.getElementById("jibonVideoPlayer"),youtubePlayer=document.getElementById("youtubePlayer"),videoHint=document.getElementById("videoPlayerHint");
 function resolveVideoEmbed(raw){
  try{
-  const u=new URL(raw),host=u.hostname.toLowerCase().replace(/^www\\./,"");let id="";
+  const u=new URL(raw),host=u.hostname.toLowerCase().replace(/^www\./,"");let id="";
   if(host==="youtu.be"||host.endsWith(".youtu.be")){id=u.pathname.split("/").filter(Boolean)[0]||"";return id?"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&rel=0":""}
-  if(host==="youtube.com"||host.endsWith(".youtube.com")||host==="youtube-nocookie.com"){id=u.searchParams.get("v")||u.pathname.match(/\\/(?:embed|shorts|live)\\/([^/?]+)/)?.[1]||"";return id?"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&rel=0":""}
-  if(host==="vimeo.com"||host.endsWith(".vimeo.com")){id=u.pathname.match(/\\/(\\d+)/)?.[1]||"";return id?"https://player.vimeo.com/video/"+id+"?autoplay=1":u.href}
+  if(host==="youtube.com"||host.endsWith(".youtube.com")||host==="youtube-nocookie.com"){id=u.searchParams.get("v")||u.pathname.match(/\/(?:embed|shorts|live)\/([^/?]+)/)?.[1]||"";return id?"https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&rel=0":""}
+  if(host==="vimeo.com"||host.endsWith(".vimeo.com")){id=u.pathname.match(/\/(\\d+)/)?.[1]||"";return id?"https://player.vimeo.com/video/"+id+"?autoplay=1":u.href}
   if(host==="dai.ly"){id=u.pathname.split("/").filter(Boolean)[0]||"";return id?"https://www.dailymotion.com/embed/video/"+encodeURIComponent(id)+"?autoplay=1":""}
-  if(host==="dailymotion.com"||host.endsWith(".dailymotion.com")){id=u.pathname.match(/\\/video\\/([^_/?]+)/)?.[1]||"";return id?"https://www.dailymotion.com/embed/video/"+encodeURIComponent(id)+"?autoplay=1":u.href}
+  if(host==="dailymotion.com"||host.endsWith(".dailymotion.com")){id=u.pathname.match(/\/video\/([^_/?]+)/)?.[1]||"";return id?"https://www.dailymotion.com/embed/video/"+encodeURIComponent(id)+"?autoplay=1":u.href}
   if(host==="facebook.com"||host.endsWith(".facebook.com")||host==="fb.watch")return "https://www.facebook.com/plugins/video.php?href="+encodeURIComponent(u.href)+"&show_text=false&autoplay=true";
   if(host==="tiktok.com"||host.endsWith(".tiktok.com")){id=u.pathname.split("/").filter(Boolean).slice(-1)[0]||"";return /^\d+$/.test(id)?"https://www.tiktok.com/player/v1/"+id+"?autoplay=1":u.href}
   if(host==="twitch.tv"||host.endsWith(".twitch.tv")){const channel=u.pathname.split("/").filter(Boolean)[0]||"";return channel?"https://player.twitch.tv/?channel="+encodeURIComponent(channel)+"&parent=jibon-ai.onrender.com&autoplay=false":u.href}
@@ -243,7 +243,7 @@ function resolveVideoEmbed(raw){
 function playVideo(){
  const raw=videoAddress.value.trim();if(!raw){videoHint.textContent="আগে ভিডিও বা ওয়েবসাইটের লিংক লিখো।";return}
  let url;try{url=new URL(raw);if(!["http:","https:"].includes(url.protocol))throw Error()}catch{videoHint.textContent="সঠিক http/https লিংক দাও।";return}
- const direct=/\\.(mp4|webm|ogg|m4v|mov)(?:$|[?#])/i.test(url.pathname+url.search);
+ const direct=/\.(mp4|webm|ogg|m4v|mov)(?:$|[?#])/i.test(url.pathname+url.search);
  const embed=resolveVideoEmbed(url.href);
  videoPlayer.pause();videoPlayer.removeAttribute("src");videoPlayer.load();
  if(direct){youtubePlayer.src="about:blank";youtubePlayer.style.display="none";videoPlayer.style.display="block";videoPlayer.src=url.href;videoPlayer.load();videoPlayer.play().then(()=>videoHint.textContent="ভিডিও চলছে Jibon AI প্লেয়ারে।").catch(()=>videoHint.textContent="ভিডিও সার্ভার প্লে অনুমতি দেয়নি, অথবা ফরম্যাট/কোডেক সমর্থিত নয়।");return}
