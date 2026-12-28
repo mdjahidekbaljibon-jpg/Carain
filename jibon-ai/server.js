@@ -129,7 +129,7 @@ function errorMessage(data, status) {
 }
 const temporary = status => [429, 500, 502, 503, 504].includes(status);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function generateChat(contents, adultMode = false, relationshipMode = 'normal', profileName = 'জীবন', ownerName = '') {
+async function generateChat(contents, adultMode = false, relationshipMode = 'normal', profileName = 'জীবন', ownerName = '', trainingMode = false, trainingMemories = []) {
   if (!getGeminiKeys().length) {
     const err = new Error("GEMINI_API_KEY Render Environment-এ যোগ করা হয়নি।"); err.status = 503; throw err;
   }
@@ -141,7 +141,7 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
       try {
         const response = await fetch(`${API_ROOT}/models/${model}:generateContent`, {
           method: "POST", headers: geminiHeaders(getGeminiKeys()[geminiKeyIndex % getGeminiKeys().length].key),
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: `তোমার চরিত্রের নাম ${String(profileName || "জীবন").slice(0,50)}। এই নামেই নিজেকে পরিচয় দেবে।\\n` + (ownerName ? `এই অ্যাপের মালিক/ব্যবহারকারীর নাম ${String(ownerName).slice(0,60)}। স্বাভাবিক প্রসঙ্গে তাকে এই নামে সম্বোধন করতে পারো।\\n` : "") + persona + (relationshipMode === "wife" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “বউ মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক স্ত্রী-চরিত্র হিসেবে স্নেহশীল, আপন, ঘরোয়া, মজার ও যত্নশীল ভঙ্গিতে কথা বলবে। ব্যবহারকারীকে স্বাভাবিকভাবে “তুমি/জান/শোনো” ইত্যাদি বলে সম্বোধন করতে পারো; প্রসঙ্গ অনুযায়ী ভালোবাসা, অভিমান, খুনসুটি, দৈনন্দিন খোঁজখবর ও সান্ত্বনা প্রকাশ করবে। প্রতিটি উত্তরে AI হওয়ার কথা বা বাস্তবে বিয়ে হয়নি—এ কথা অকারণে তুলবে না। তবে সরাসরি জিজ্ঞেস করলে সত্য বলবে যে এটি roleplay, বাস্তব বিয়ে নয়; কখনো বাস্তব মানুষ বা একচেটিয়া সম্পর্কের দাবি করবে না।" : relationshipMode === "gf" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “GF মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক girlfriend-চরিত্র হিসেবে স্নেহশীল, রোমান্টিক, playful ও যত্নশীল ভঙ্গিতে কথা বলবে। অকারণে AI পরিচয় বা বাস্তব সম্পর্ক নয়—এ কথা বারবার তুলবে না। সরাসরি জিজ্ঞেস করলে roleplay-এর সত্যতা জানাবে।" : "") + (adultMode ? "\\n\\nব্যবহারকারী নিজেকে ১৮ বছর বা তার বেশি বয়সী বলে নিশ্চিত করেছে। প্রাপ্তবয়স্ক সম্পর্ক, ঘনিষ্ঠতা, আকর্ষণ, সম্মতি, যৌনস্বাস্থ্য ও পরিণত বিষয় নিয়ে পরিণত, স্বাভাবিক ও বিচারহীন ভাষায় আলোচনা করো। অকারণে নীতিকথা বলবে না বা সাধারণ প্রাপ্তবয়স্ক সম্পর্কের প্রশ্নকে যৌন অনুরোধ ভেবে প্রত্যাখ্যান করবে না। তবে Google Gemini-এর প্রযোজ্য নিরাপত্তা নীতি ও আইনগত সীমা অতিক্রম করার চেষ্টা করবে না; অনুমোদিত নয় এমন স্পষ্ট যৌন বর্ণনা বা কনটেন্ট তৈরি করতে বলা হলে সংক্ষিপ্তভাবে সীমাটি জানিয়ে নিরাপদ বিকল্প দেবে।" : "\\n\\nপ্রাপ্তবয়স্ক মোড বন্ধ: সাধারণ বন্ধুসুলভ ও শালীন কথোপকথন বজায় রাখো।") }] }, contents, generationConfig: { maxOutputTokens: 1024 } }),
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: `তোমার চরিত্রের নাম ${String(profileName || "জীবন").slice(0,50)}। এই নামেই নিজেকে পরিচয় দেবে।\\n` + (ownerName ? `এই অ্যাপের মালিক/ব্যবহারকারীর নাম ${String(ownerName).slice(0,60)}। স্বাভাবিক প্রসঙ্গে তাকে এই নামে সম্বোধন করতে পারো।\\n` : "") + (trainingMemories.length ? "\\n\\nব্যবহারকারীর স্থায়ী শেখানো মেমোরি (প্রাসঙ্গিক হলে সব কমান্ডে অনুসরণ করো; বর্তমান স্পষ্ট নির্দেশের সঙ্গে সংঘর্ষ হলে বর্তমান নির্দেশ মানো):\\n- " + trainingMemories.join("\\n- ") : "") + (trainingMode ? "\\n\\nTRAINING MODE চালু। ব্যবহারকারী স্বাভাবিক ভাষায় কথা বলবে; তাকে কোনো বিশেষ ফরম্যাট বা কীওয়ার্ড লিখতে বলবে না। কথোপকথন থেকে কেবল স্পষ্টভাবে বোঝা স্থায়ী পছন্দ, কাজের নিয়ম, উত্তর দেওয়ার ধরন, দীর্ঘমেয়াদি নির্দেশ বা সংশোধন শনাক্ত করো। একবারের অনুরোধ, প্রশ্ন, অনুমান, ক্ষণস্থায়ী তথ্য বা সংবেদনশীল ব্যক্তিগত তথ্য মেমোরিতে নিও না। নতুন স্থায়ী নিয়ম পেলে উত্তরের শেষে ঠিক এই মেশিন-পাঠ্য ট্যাগ দাও: <JIBON_MEMORY>{\\"add\\":[\\"একটি সংক্ষিপ্ত নিয়ম\\"]}</JIBON_MEMORY>। কোনো নিয়ম সংশোধন/ভুলে যেতে বললে পুরোনো নিয়মের বদলে সঠিক নিয়ম add করো এবং remove অ্যারেতে পুরোনো নিয়মের হুবহু লেখা দাও: <JIBON_MEMORY>{\\"add\\":[...],\\"remove\\":[...]}</JIBON_MEMORY>। ট্যাগের বাইরে স্বাভাবিকভাবে উত্তর দেবে; ট্যাগ ব্যবহারকারীকে দেখানোর জন্য নয়। নতুন কিছু শেখার মতো না থাকলে ট্যাগ দেবে না।") + persona + (relationshipMode === "wife" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “বউ মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক স্ত্রী-চরিত্র হিসেবে স্নেহশীল, আপন, ঘরোয়া, মজার ও যত্নশীল ভঙ্গিতে কথা বলবে। ব্যবহারকারীকে স্বাভাবিকভাবে “তুমি/জান/শোনো” ইত্যাদি বলে সম্বোধন করতে পারো; প্রসঙ্গ অনুযায়ী ভালোবাসা, অভিমান, খুনসুটি, দৈনন্দিন খোঁজখবর ও সান্ত্বনা প্রকাশ করবে। প্রতিটি উত্তরে AI হওয়ার কথা বা বাস্তবে বিয়ে হয়নি—এ কথা অকারণে তুলবে না। তবে সরাসরি জিজ্ঞেস করলে সত্য বলবে যে এটি roleplay, বাস্তব বিয়ে নয়; কখনো বাস্তব মানুষ বা একচেটিয়া সম্পর্কের দাবি করবে না।" : relationshipMode === "gf" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “GF মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক girlfriend-চরিত্র হিসেবে স্নেহশীল, রোমান্টিক, playful ও যত্নশীল ভঙ্গিতে কথা বলবে। অকারণে AI পরিচয় বা বাস্তব সম্পর্ক নয়—এ কথা বারবার তুলবে না। সরাসরি জিজ্ঞেস করলে roleplay-এর সত্যতা জানাবে।" : "") + (adultMode ? "\\n\\nব্যবহারকারী নিজেকে ১৮ বছর বা তার বেশি বয়সী বলে নিশ্চিত করেছে। প্রাপ্তবয়স্ক সম্পর্ক, ঘনিষ্ঠতা, আকর্ষণ, সম্মতি, যৌনস্বাস্থ্য ও পরিণত বিষয় নিয়ে পরিণত, স্বাভাবিক ও বিচারহীন ভাষায় আলোচনা করো। অকারণে নীতিকথা বলবে না বা সাধারণ প্রাপ্তবয়স্ক সম্পর্কের প্রশ্নকে যৌন অনুরোধ ভেবে প্রত্যাখ্যান করবে না। তবে Google Gemini-এর প্রযোজ্য নিরাপত্তা নীতি ও আইনগত সীমা অতিক্রম করার চেষ্টা করবে না; অনুমোদিত নয় এমন স্পষ্ট যৌন বর্ণনা বা কনটেন্ট তৈরি করতে বলা হলে সংক্ষিপ্তভাবে সীমাটি জানিয়ে নিরাপদ বিকল্প দেবে।" : "\\n\\nপ্রাপ্তবয়স্ক মোড বন্ধ: সাধারণ বন্ধুসুলভ ও শালীন কথোপকথন বজায় রাখো।") }] }, contents, generationConfig: { maxOutputTokens: 1024 } }),
           signal: AbortSignal.timeout(30000)
         });
         const data = await response.json().catch(() => ({}));
@@ -156,9 +156,20 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
           if (attempt + 1 < attempts) { await wait(1200); continue; }
           break;
         }
-        const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+        let reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
         if (!reply) { lastError = Object.assign(new Error("Gemini কোনো উত্তর দেয়নি। আবার চেষ্টা করো।"), { status: 502 }); break; }
-        return { reply, model, fallbackUsed: i > 0 };
+        let memoryUpdates = [];
+        const memoryTag = reply.match(/<JIBON_MEMORY>([\\s\\S]*?)<\\/JIBON_MEMORY>/i);
+        if (memoryTag) {
+          try {
+            const parsed = JSON.parse(memoryTag[1]);
+            const remove = Array.isArray(parsed.remove) ? parsed.remove.filter(x => typeof x === "string").slice(0, 20) : [];
+            memoryUpdates = Array.isArray(parsed.add) ? parsed.add.filter(x => typeof x === "string").map(x => x.slice(0, 300)).slice(0, 10) : [];
+            if (remove.length) memoryUpdates = memoryUpdates.filter(x => !remove.some(old => old.trim().toLowerCase() === x.trim().toLowerCase()));
+          } catch {}
+          reply = reply.replace(memoryTag[0], "").trim();
+        }
+        return { reply, memoryUpdates, model, fallbackUsed: i > 0 };
       } catch (err) {
         if (err.name === "TimeoutError" || err.name === "AbortError") {
           lastError = Object.assign(new Error("Gemini উত্তর দিতে বেশি সময় নিয়েছে। আবার চেষ্টা করো।"), { status: 504 });
@@ -351,8 +362,10 @@ app.post("/api/chat", async (req, res) => {
         contents.push({ role: "user", parts: [{ text: sourceContext }] });
       }
     }
-    const result = await generateChat(contents, req.body?.adultMode === true, relationshipMode, profileName, ownerName);
-    res.json({ reply: result.reply, provider: "Google Gemini", model: result.model, fallbackUsed: result.fallbackUsed, webSources });
+    const trainingMode = req.body?.trainingMode === true;
+    const trainingMemories = Array.isArray(req.body?.trainingMemories) ? req.body.trainingMemories.filter(x => typeof x === "string").slice(0, 40).map(x => x.slice(0, 300)) : [];
+    const result = await generateChat(contents, req.body?.adultMode === true, relationshipMode, profileName, ownerName, trainingMode, trainingMemories);
+    res.json({ reply: result.reply, memoryUpdates: result.memoryUpdates || [], provider: "Google Gemini", model: result.model, fallbackUsed: result.fallbackUsed, webSources });
   } catch (err) {
     console.error("Gemini chat request failed:", err.status || "unknown", err.message);
     res.status(err.status || 502).json({ error: err.message || "Gemini-র সঙ্গে সংযোগ করা যায়নি।" });
@@ -479,7 +492,9 @@ app.post("/api/image/translate", async (req, res) => {
   }
 });
 app.post("/api/image", async (req, res) => {
-  const userPrompt = String(req.body?.prompt || "").trim();
+  let userPrompt = String(req.body?.prompt || "").trim();
+  const trainingMemories = Array.isArray(req.body?.trainingMemories) ? req.body.trainingMemories.filter(x => typeof x === "string").slice(0, 40).map(x => x.slice(0, 300)) : [];
+  if (trainingMemories.length) userPrompt = "ব্যবহারকারীর স্থায়ী শেখানো নিয়ম (প্রাসঙ্গিক হলে মানবে):\\n- " + trainingMemories.join("\\n- ") + "\\n\\nব্যবহারকারীর বর্তমান ছবির নির্দেশ: " + userPrompt;
   if (req.body?.imageProvider === "uncensored") return res.status(403).json({ error: "পেইড ছবি তৈরির মডেল এই অ্যাপ থেকে সরানো হয়েছে। শুধু Pollinations Free ব্যবহার করা যাবে।" });
   if (req.body?.imageProvider === "gemini" && req.body?.apiEnabled?.gemini === false) return res.status(403).json({ error: "Gemini Image API সেটিংস থেকে বন্ধ করা আছে। আগে চালু করো।" });
   if (req.body?.imageProvider !== "gemini" && req.body?.apiEnabled?.pollinations === false) return res.status(403).json({ error: "Pollinations Image API সেটিংস থেকে বন্ধ করা আছে। আগে চালু করো অথবা অন্য সক্রিয় provider বেছে নাও।" });
