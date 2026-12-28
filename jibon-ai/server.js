@@ -46,6 +46,15 @@ function setUsrsCache(key, value) {
   usrsCache.delete(key); usrsCache.set(key, { value, at: Date.now() });
   while (usrsCache.size > USRS_CACHE_MAX) usrsCache.delete(usrsCache.keys().next().value);
 }
+function containsBengali(text) {
+  return /[\u0980-\u09FF]/.test(String(text || ""));
+}
+function isLikelyBanglish(text) {
+  return /\b(ami|tumi|apni|amar|tomar|amake|tomake|ekta|ekjon|meye|meyeder|chele|cheleder|manush|chobi|chhobi|banao|banai|dao|dekhao|poriye|pora|dariye|boshe|hashche|lal|nil|shada|kalo|sundor|bhalo|chai|koro|hobe|ache|nai|thakbe|sathe|pashe|pichone|samne)\b/i.test(String(text || ""));
+}
+function needsPromptTranslation(text) {
+  return containsBengali(text) || isLikelyBanglish(text);
+}
 
 function geminiHeaders(key = getGeminiKeys()[geminiKeyIndex]?.key) {
   if (!key) throw new Error("GEMINI_API_KEY_MISSING");
@@ -220,7 +229,7 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
     if (response.ok) {
       const data = await response.json().catch(() => null);
       const fallback = Array.isArray(data?.[0]) ? data[0].map(part => part?.[0] || "").join("").trim() : "";
-      if (fallback && !/[\\u0980-\\u09FF]/.test(fallback)) {
+      if (fallback && !/[\u0980-\u09FF]/.test(fallback)) {
         setUsrsCache(cacheKey, fallback);
         return fallback;
       }
@@ -248,7 +257,10 @@ app.post("/api/image/translate", async (req, res) => {
   else if (asksMotorcycle) lock = "MAIN SUBJECT MUST BE A MOTORCYCLE, never a human, bicycle, or car.";
   else if (asksExplicitPerson) lock = "MAIN SUBJECT MUST BE A HUMAN PERSON, clearly showing a realistic human face and body. Never replace the person with a car, vehicle, animal, or object.";
   try {
-    let translated = await translateImagePromptToEnglish(prompt, lock, false);
+    // Preserve already-English commands exactly; only translate Bengali/Banglish.
+    let translated = needsPromptTranslation(prompt)
+      ? await translateImagePromptToEnglish(prompt, lock, false)
+      : prompt;
     const translatedHasPerson = /\b(person|people|human|woman|man|girl|boy|couple|portrait)\b/i.test(translated);
     const translatedHasCar = /\b(car|automobile|sedan|suv|vehicle|bmw)\b/i.test(translated);
     if (asksExplicitPerson && !asksCar && !asksBicycle && !asksMotorcycle && !translatedHasPerson) translated = "A photorealistic image of the exact human person described in the original request, with a clearly visible natural human face and anatomically correct human body. Original details: " + prompt;
@@ -280,7 +292,10 @@ app.post("/api/image", async (req, res) => {
   else if (asksExplicitPerson) subjectLock = "MAIN SUBJECT MUST BE A REALISTIC HUMAN PERSON. The image must clearly show a human being, with a recognizable human face and natural human anatomy. Do not generate a car, vehicle, machine, animal, object, or landscape as the main subject.";
 
   const noPeople = /(?:no people|without people|no humans|মানুষ ছাড়া|মানুষ ছাড়া|কেউ থাকবে না|কোনো মানুষ নয়|কোনো মানুষ থাকবে না)/i.test(userPrompt);
-  let translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, noPeople);
+  // Preserve clear English commands verbatim; translate Bengali/Banglish only.
+  let translatedPrompt = needsPromptTranslation(userPrompt)
+    ? await translateImagePromptToEnglish(userPrompt, subjectLock, noPeople)
+    : userPrompt;
   // Never send untranslated Bengali/Banglish to an image model: it can hallucinate an unrelated scene.
   if (/[\u0980-\u09FF]/.test(translatedPrompt)) {
     return res.status(503).json({ error: "ছবির নির্দেশনাটি নির্ভুলভাবে ইংরেজিতে বোঝা যায়নি, তাই ভুল ছবি না দিয়ে থামানো হয়েছে। একই নির্দেশনা আবার চেষ্টা করো।" });
@@ -293,7 +308,7 @@ app.post("/api/image", async (req, res) => {
   const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
   const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES because the user explicitly requested none. " : "Interpret the complete request and include only the people, animals, objects, and scene elements the user actually requested; do not invent or replace the main subject. ";
-  const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Use this verified English description as the sole scene instruction. Do not reinterpret or add a new environment. If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
+  const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Do not substitute the requested main subject, change the requested action, or add unrelated objects or scenery. " + stylePrefix + safetyStyle + "Follow the user's exact scene and details: " + translatedPrompt + ". The user's requested subject, action, clothing, pose, colors, location, and background take priority over artistic additions. Do not invent a different scene.";
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
   const imageKeys = getPollinationsKeys();
