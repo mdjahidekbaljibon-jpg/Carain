@@ -42,6 +42,24 @@ main{max-width:850px}
 #appearance .theme-choice button{flex:1;min-width:90px;padding:16px;border-radius:15px;border:1px solid #e2c9f4;background:#fff;color:#44215f}
 #appearance .theme-choice button.selected{outline:3px solid #a45be8;background:#f5e5ff}
 @media(max-width:600px){.hero{padding:18px;border-radius:20px}.settings-links{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{min-height:unset}}
+
+/* Functional theme switching */
+body.theme-dark{background:radial-gradient(ellipse at 50% -15%,#60318c 0,transparent 52%),linear-gradient(180deg,#160b2b,#0d0918 78%);color:#f4eaff;color-scheme:dark}
+body.theme-dark .panel{background:#1c1430!important;color:#f5eaff!important;border-color:#46315e!important;box-shadow:0 10px 28px #0005}
+body.theme-dark .panel h2,body.theme-dark .panel h3,body.theme-dark .panel label{color:#f4eaff}
+body.theme-dark .panel .hint,body.theme-dark .panel small{color:#c1add5!important}
+body.theme-dark .panel input:not([type=checkbox]),body.theme-dark .panel select,body.theme-dark .panel textarea,body.theme-dark .composer input{background:#120d20!important;color:#fff!important;border-color:#59416f!important}
+body.theme-dark .panel .provider,body.theme-dark .panel .credit-card{background:#251a3a!important;border-color:#4c3765!important;color:#f5eaff}
+body.theme-dark .panel .bubble.bot{background:#2b2040!important;color:#fff!important;border-color:#59416f!important}
+body.theme-dark .panel .tab{background:#2b2040!important;color:#eadcf8!important;border-color:#59416f!important}
+body.theme-dark .panel .tab.active{background:linear-gradient(110deg,#7b36e8,#bd58d8)!important;color:white!important}
+body.theme-dark #profile{background:linear-gradient(180deg,#211532,#171023)!important}
+body.theme-dark .settings-links .tab,body.theme-dark #appearance .theme-choice button{background:#281b3c!important;color:#f2e7ff!important;border-color:#59416f!important}
+body.theme-dark #appearance .theme-choice button.selected{background:#4b2c70!important;outline-color:#bd83f4}
+body.theme-dark .footer{color:#c1add5}
+body.theme-light{background:linear-gradient(180deg,#fff7ff,#f5eaff 78%);color:#291342;color-scheme:light}
+body.theme-light .panel{background:rgba(255,249,255,.97)!important;color:#291342!important;border-color:#ead8f5!important}
+body.theme-light .panel input:not([type=checkbox]),body.theme-light .panel select,body.theme-light .panel textarea{background:#fff!important;color:#291342!important}
 </style></head><body>
 <header><div class="brand"><div class="logo">♡</div><span>জীবন AI</span></div><div style="display:flex;align-items:center;gap:9px"><div class="status" id="status">● সংযোগ পরীক্ষা হচ্ছে</div><button class="tab settings-trigger" data-tab="settings" aria-label="Settings">⚙️</button></div></header>
 <main><section class="hero"><h1>তোমার AI সঙ্গী ✨</h1><p>সহজে কথা বলো, বাংলায় তোমার ভাবনা বলো।</p></section>
@@ -158,7 +176,7 @@ async function loadProviders(){const grid=document.getElementById("providergrid"
  const savedBot=JSON.parse(localStorage.getItem("jibonBotSettings")||"{}");
  ["botDisplayName","botPersonality","botResponseStyle","botWelcome"].forEach(id=>{const el=document.getElementById(id);if(el&&savedBot[id])el.value=savedBot[id]});
  document.getElementById("saveBotSettings").onclick=()=>{const data={};["botDisplayName","botPersonality","botResponseStyle","botWelcome"].forEach(id=>data[id]=document.getElementById(id).value);localStorage.setItem("jibonBotSettings",JSON.stringify(data));document.getElementById("botSettingsStatus").textContent="✓ Settings saved on this device."};
- const theme=localStorage.getItem("jibonTheme")||"dark";document.querySelectorAll("[data-theme]").forEach(b=>{b.classList.toggle("selected",b.dataset.theme===theme);b.onclick=()=>{localStorage.setItem("jibonTheme",b.dataset.theme);document.querySelectorAll("[data-theme]").forEach(x=>x.classList.toggle("selected",x===b));document.getElementById("appearanceStatus").textContent="✓ Theme preference saved.";document.body.style.filter=b.dataset.theme==="light"?"brightness(1.08)":""}});
+ const applyTheme=(mode)=>{document.body.classList.remove("theme-dark","theme-light");const actual=mode==="auto"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):mode;document.body.classList.add("theme-"+actual);document.documentElement.style.colorScheme=actual;document.querySelectorAll("[data-theme]").forEach(x=>x.classList.toggle("selected",x.dataset.theme===mode))};const theme=localStorage.getItem("jibonTheme")||"dark";applyTheme(theme);document.querySelectorAll("[data-theme]").forEach(b=>{b.onclick=()=>{localStorage.setItem("jibonTheme",b.dataset.theme);applyTheme(b.dataset.theme);document.getElementById("appearanceStatus").textContent="✓ "+b.dataset.theme.toUpperCase()+" theme applied and saved."}});if(window.matchMedia){window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(localStorage.getItem("jibonTheme")==="auto")applyTheme("auto")})}
  document.querySelectorAll("[data-chatstyle]").forEach(b=>{b.onclick=()=>{localStorage.setItem("jibonChatStyle",b.dataset.chatstyle);document.querySelectorAll("[data-chatstyle]").forEach(x=>x.classList.toggle("selected",x===b));document.getElementById("appearanceStatus").textContent="✓ Chat style saved."}});
 })();
 </script></body></html>
