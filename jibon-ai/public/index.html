@@ -1,5 +1,13 @@
 <!doctype html>
-<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10121c"><title>জীবন AI</title>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#7133b7">
+<meta name="description" content="Jibon AI — তোমার ব্যক্তিগত AI সঙ্গী">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/jibon-192.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/jibon-192.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>জীবন AI</title>
 <style>
 :root{color-scheme:dark;--bg:#10121c;--panel:#191c29;--line:#2a2e40;--muted:#a7abc0;--pink:#ff6f9f;--purple:#a58bff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#32213d 0,transparent 32%),var(--bg);color:#f8f7fc;font:16px system-ui,-apple-system,"Noto Sans Bengali",sans-serif;min-height:100vh}
@@ -280,4 +288,24 @@ document.getElementById("openVideoExternal")?.addEventListener("click",()=>{cons
      const status=document.getElementById("appearanceStatus");if(status)status.textContent="✓ Chat style saved.";
    }));
  }catch(error){console.error("Optional profile/settings initialization failed:",error)}
-})();</script></body></html>
+})();</script>
+<script>
+(function(){
+  if(!("serviceWorker" in navigator)) return;
+  window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(err=>console.warn("PWA service worker registration failed",err)));
+  let installPrompt=null;
+  const install=document.createElement("button");
+  install.id="jibon-pwa-install";install.type="button";install.textContent="📲 অ্যাপ ইনস্টল";
+  install.style.cssText="position:fixed;right:14px;bottom:88px;z-index:9999;border:0;border-radius:24px;padding:12px 17px;background:linear-gradient(120deg,#ff70b7,#a58bff);color:#241036;font:700 14px system-ui;box-shadow:0 5px 22px #35104d55;display:none";
+  document.body.appendChild(install);
+  const standalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
+  if(!standalone) install.style.display="block";
+  window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;install.style.display="block"});
+  install.addEventListener("click",async()=>{
+    if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;install.style.display="none"}
+    else alert("Chrome-এর মেনু (⋮) থেকে “Add to Home screen” বা “Install app” চাপো।");
+  });
+  window.addEventListener("appinstalled",()=>{install.style.display="none";installPrompt=null});
+})();
+</script>
+</body></html>
