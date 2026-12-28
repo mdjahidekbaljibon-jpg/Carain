@@ -285,9 +285,9 @@ function runGoogleSearch(query){
  const title=document.createElement("p");title.className="hint";title.textContent="Google সার্চ ফলাফল · "+q;browserResults.append(title);
  const host=document.createElement("div");host.id="carainGoogleCse";host.className="gcse-search";browserResults.append(host);
  browserHint.textContent="Google সার্চ লোড হচ্ছে…";
- const execute=()=>{const api=window.google?.search?.cse?.element;const el=api?.getElement("search");if(el){googleCseReady=true;el.execute(q);browserHint.textContent="Google-এর ফলাফল Carain Mini Browser-এর মধ্যেই দেখানো হচ্ছে।"}else{setTimeout(execute,250)}};
+ const execute=()=>{let attempts=0;const check=()=>{const api=window.google?.search?.cse?.element;const el=api?.getElement("search");if(el){googleCseReady=true;el.execute(q);browserHint.textContent="Google-এর ফলাফল Carain Mini Browser-এর মধ্যেই দেখানো হচ্ছে।";return}if(++attempts<40){setTimeout(check,250)}else{browserHint.textContent="Google সার্চ ১০ সেকেন্ডের মধ্যে লোড হয়নি। আবার চেষ্টা করো বা Google বাইরে খোলো।"}};check()};
  if(googleCseReady&&window.google?.search?.cse?.element){execute();return}
- if(googleCseLoading){const wait=()=>{if(window.google?.search?.cse?.element)execute();else setTimeout(wait,250)};wait();return}
+ if(googleCseLoading){execute();return}
  googleCseLoading=true;
  const script=document.createElement("script");script.async=true;script.src="https://cse.google.com/cse.js?cx=54564235d4fb9489";
  script.onload=()=>{googleCseLoading=false;setTimeout(execute,500)};
@@ -335,7 +335,7 @@ function playVideo(){
  const direct=/\.(mp4|webm|ogg|m4v|mov)(?:$|[?#])/i.test(url.pathname+url.search);
  const embed=resolveVideoEmbed(url.href);
  videoPlayer.pause();videoPlayer.removeAttribute("src");videoPlayer.load();
- if(direct){youtubePlayer.src="about:blank";youtubePlayer.style.display="none";videoPlayer.style.display="block";videoPlayer.src=url.href;videoPlayer.load();videoPlayer.play().then(()=>videoHint.textContent="ভিডিও চলছে Carain AI প্লেয়ারে।").catch(()=>videoHint.textContent="ভিডিও সার্ভার প্লে অনুমতি দেয়নি, অথবা ফরম্যাট/কোডেক সমর্থিত নয়।";const ih=document.getElementById("inlineVideoHint");if(ih)ih.textContent=videoHint.textContent);return}
+ if(direct){youtubePlayer.src="about:blank";youtubePlayer.style.display="none";videoPlayer.style.display="block";videoPlayer.src=url.href;videoPlayer.load();videoPlayer.play().then(()=>{videoHint.textContent="ভিডিও চলছে Carain AI প্লেয়ারে।";const ih=document.getElementById("inlineVideoHint");if(ih)ih.textContent=videoHint.textContent}).catch(()=>{videoHint.textContent="ভিডিও সার্ভার প্লে অনুমতি দেয়নি, অথবা ফরম্যাট/কোডেক সমর্থিত নয়।";const ih=document.getElementById("inlineVideoHint");if(ih)ih.textContent=videoHint.textContent});return}
  videoPlayer.style.display="none";youtubePlayer.style.display="block";youtubePlayer.src=embed;
  videoHint.textContent="লিংকটি Carain AI-এর ভিতরের এম্বেড প্লেয়ারে খোলা হচ্ছে। সাইটটি embedding অনুমতি না দিলে সেটি এখানে চালানো সম্ভব নাও হতে পারে।";const ih=document.getElementById("inlineVideoHint");if(ih)ih.textContent=videoHint.textContent;
 }
