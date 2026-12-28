@@ -26,7 +26,33 @@ const persona = `তুমি জীবন AI — একজন উষ্ণ, ব
 - একই প্রত্যাখ্যান বারবার কপি করে বলবে না; ব্যবহারকারীর অনুরোধের নির্দিষ্ট বিষয় অনুযায়ী স্বাভাবিকভাবে উত্তর দেবে।
 - নিরাপদ অনুরোধকে ভুল করে নিষিদ্ধ অনুরোধ হিসেবে ধরবে না। পোশাক, ফ্যাশন, ফিটনেস, পোজ, সাধারণ প্রাপ্তবয়স্ক প্রতিকৃতি বা অযৌন ছবি চাইলে অকারণে প্রত্যাখ্যান করবে না।
 - কোনো নিষিদ্ধ অনুরোধে সীমা জানাতে হলে অপ্রয়োজনীয় বিকল্পের তালিকা বা আবেগী সম্বোধন যোগ করবে না। মডেলের নিজস্ব নিরাপত্তা সীমা অতিক্রম করার চেষ্টা করবে না।`;
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "20mb" }));
+const requestBuckets = new Map();
+function rateLimit(windowMs, maxRequests) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = String(req.ip || req.socket.remoteAddress || "unknown") + ":" + req.path;
+    let bucket = requestBuckets.get(key);
+    if (!bucket || now - bucket.startedAt >= windowMs) bucket = { startedAt: now, count: 0 };
+    bucket.count += 1;
+    requestBuckets.set(key, bucket);
+    if (requestBuckets.size > 5000) {
+      for (const [id, value] of requestBuckets) if (now - value.startedAt >= windowMs) requestBuckets.delete(id);
+    }
+    if (bucket.count > maxRequests) {
+      res.set("Retry-After", String(Math.ceil((windowMs - (now - bucket.startedAt)) / 1000)));
+      return res.status(429).json({ error: "অনেক দ্রুত অনুরোধ পাঠানো হয়েছে। একটু অপেক্ষা করে আবার চেষ্টা করো।" });
+    }
+    next();
+  };
+}
+app.use("/api/chat", rateLimit(60_000, 35));
+app.use("/api/image", rateLimit(10 * 60_000, 12));
+app.use("/api/image/translate", rateLimit(10 * 60_000, 20));
+app.use("/api/media-search", rateLimit(60_000, 30));
+app.use("/api/browser-search", rateLimit(60_000, 30));
+app.use("/api/providers/test", rateLimit(60_000, 10));
 app.use(express.static(path.join(__dirname, "public")));
 function getGeminiKeys() {
   return ["GEMINI_API_KEY", "GEMINI_API_KEY2", "GEMINI_API_KEY3", "GEMINI_API_KEY4", "GEMINI_API_KEY5"]
