@@ -241,6 +241,22 @@ app.get("/api/pollinations/credits", async (_req, res) => {
   res.set("Cache-Control", "no-store");
   res.json({ accounts });
 });
+app.get("/api/key-status", (_req, res) => {
+  const groups = [
+    { provider: "Gemini Chat", keys: ["GEMINI_API_KEY", "GEMINI_API_KEY2", "GEMINI_API_KEY3", "GEMINI_API_KEY4", "GEMINI_API_KEY5"] },
+    { provider: "Pollinations Image", keys: ["POLLINATIONS_API_KEY", "POLLINATIONS_API_KEY2", "POLLINATIONS_API_KEY3"] },
+    { provider: "Uncensored Image", keys: ["UNCENSORED_API_KEY"] },
+    { provider: "Tavily Web Search", keys: ["TAVILY_API_KEY"] }
+  ];
+  const items = groups.flatMap(group => group.keys.map((name, index) => ({
+    provider: group.provider,
+    name,
+    label: group.keys.length > 1 ? group.provider + " · Key " + (index + 1) : group.provider,
+    configured: Boolean(process.env[name])
+  })));
+  res.set("Cache-Control", "no-store");
+  res.json({ items, checkedAt: new Date().toISOString() });
+});
 app.get("/api/status", (_req, res) => {
   const ready = getGeminiKeys().length > 0;
   const imageReady = true;
