@@ -1,6 +1,7 @@
 package com.jibonai.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -13,6 +14,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
+import org.json.JSONObject;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 4102;
@@ -60,11 +64,65 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
+        checkForAppUpdate();
         if (state == null) {
             web.loadUrl("https://jibon-ai.onrender.com");
         } else if (web.restoreState(state) == null) {
             web.loadUrl("https://jibon-ai.onrender.com");
         }
+    }
+
+
+    private void checkForAppUpdate() {
+        android.content.SharedPreferences prefs = getSharedPreferences("jibon_updates", MODE_PRIVATE);
+        long lastCheck = prefs.getLong("last_check", 0L);
+        if (System.currentTimeMillis() - lastCheck < 24L * 60L * 60L * 1000L) return;
+        prefs.edit().putLong("last_check", System.currentTimeMillis()).apply();
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL("https://api.github.com/repos/mdjahidekbaljibon-jpg/Carain/releases/latest").openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(8000);
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                if (connection.getResponseCode() != 200) return;
+                java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream()));
+                StringBuilder body = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) body.append(line);
+                reader.close();
+                JSONObject release = new JSONObject(body.toString());
+                String tag = release.optString("tag_name", "").replaceFirst("^[vV]", "");
+                String current = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                if (compareVersions(tag, current) > 0) {
+                    runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Jibon AI আপডেট পাওয়া গেছে")
+                        .setMessage("নতুন ভার্সন " + tag + " পাওয়া গেছে। আপডেট করলে নতুন ফিচার ও বাগ ফিক্স পাবে।")
+                        .setNegativeButton("পরে", (dialog, which) -> {})
+                        .setPositiveButton("Update", (dialog, which) -> {
+                            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mdjahidekbaljibon-jpg/Carain/releases/latest/download/Jibon-AI.apk"));
+                            startActivity(intent);
+                        }).show());
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }).start();
+    }
+
+    private int compareVersions(String latest, String current) {
+        try {
+            String[] a = latest.split("\\.");
+            String[] b = current.split("\\.");
+            for (int i = 0; i < Math.max(a.length, b.length); i++) {
+                int x = i < a.length ? Integer.parseInt(a[i].replaceAll("[^0-9].*$", "")) : 0;
+                int y = i < b.length ? Integer.parseInt(b[i].replaceAll("[^0-9].*$", "")) : 0;
+                if (x != y) return Integer.compare(x, y);
+            }
+        } catch (Exception ignored) {}
+        return 0;
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
