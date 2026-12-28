@@ -348,6 +348,39 @@ document.getElementById("playVideo")?.addEventListener("click",playVideo);
 document.getElementById("videoFullscreen")?.addEventListener("click",()=>{const target=youtubePlayer.style.display!=="none"?youtubePlayer:videoPlayer;if(target.requestFullscreen)target.requestFullscreen().catch(()=>{});else videoHint.textContent="এই ব্রাউজারে Fullscreen সমর্থিত নয়।"});
 document.getElementById("openVideoExternal")?.addEventListener("click",()=>{const raw=videoAddress.value.trim();if(normalizeWebUrl(raw))window.open(normalizeWebUrl(raw),"_blank","noopener,noreferrer")});
 </script><script src="/local-dream.js"></script><script>
+
+ // Mini Browser emergency controls: independent of the main app initializer.
+ const mini=document.getElementById("browser"), address=document.getElementById("browserAddress");
+ const frame=document.getElementById("browserFrame"), results=document.getElementById("browserResults");
+ const hint=document.getElementById("browserHint"), toggle=document.getElementById("tvBrowserToggle");
+ const showMini=()=>{if(mini){mini.classList.add("mini-open");mini.classList.remove("mini-collapsed");}};
+ const searchTerm=raw=>{const v=String(raw||"").trim();try{const u=new URL(v);return u.searchParams.get("q")||u.searchParams.get("query")||u.searchParams.get("search_query")||v}catch{return v}};
+ const showFrame=url=>{if(!frame)return;results&&(results.style.display="none");frame.style.display="block";frame.src=url; if(hint)hint.textContent="লোড হচ্ছে… সাইটটি iframe-এ চলতে না দিলে বাইরের ব্রাউজারে খুলতে হবে।"};
+ document.addEventListener("click",event=>{
+  const button=event.target.closest("#miniClose,#miniMinimize,#miniBackToChat,#tvBrowserToggle,[data-browser-search],#browserExternal");
+  if(!button)return;
+  if(button.id==="miniClose"){event.preventDefault();event.stopImmediatePropagation();mini?.classList.remove("mini-open","mini-collapsed");toggle?.setAttribute("aria-pressed","false");return}
+  if(button.id==="miniMinimize"){event.preventDefault();event.stopImmediatePropagation();mini?.classList.toggle("mini-collapsed");return}
+  if(button.id==="miniBackToChat"){event.preventDefault();event.stopImmediatePropagation();mini?.classList.remove("mini-open","mini-collapsed");document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="chat"));document.getElementById("message")?.focus();return}
+  if(button.id==="tvBrowserToggle"){event.preventDefault();event.stopImmediatePropagation();document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="chat"));showMini();toggle.setAttribute("aria-pressed","true");return}
+  if(button.id==="browserExternal"){event.preventDefault();event.stopImmediatePropagation();const raw=address?.value.trim()||"https://www.google.com";const url=/^https?:\/\//i.test(raw)?raw:"https://www.google.com/search?q="+encodeURIComponent(searchTerm(raw));showFrame(url);return}
+  if(button.matches("[data-browser-search]")){
+   event.preventDefault();event.stopImmediatePropagation();showMini();
+   const q=searchTerm(address?.value);if(!q){if(hint)hint.textContent="কী খুঁজবে লিখে আবার চাপো।";return}
+   if(address)address.value=q;
+   const engine=button.dataset.browserSearch;
+   if(engine==="bing")showFrame("https://www.bing.com/search?q="+encodeURIComponent(q));
+   else if(engine==="google")showFrame("https://www.google.com/search?q="+encodeURIComponent(q));
+   else showFrame("https://www.youtube.com/results?search_query="+encodeURIComponent(q));
+  }
+ },true);
+ document.addEventListener("submit",event=>{
+  if(event.target?.id!=="browserForm")return;
+  event.preventDefault();event.stopImmediatePropagation();showMini();
+  const raw=address?.value.trim()||"";if(!raw){if(hint)hint.textContent="ওয়েবসাইটের ঠিকানা বা সার্চের শব্দ লিখো।";return}
+  const url=/^https?:\/\//i.test(raw)?raw:/^[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/i.test(raw)? "https://"+raw:"https://www.google.com/search?q="+encodeURIComponent(raw);
+  showFrame(url);
+ },true);
 // Independent navigation: keep page sections usable even if another UI initializer fails.
 (function(){
  const sections=Array.from(document.querySelectorAll(".section"));
