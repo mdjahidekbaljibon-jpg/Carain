@@ -1,5 +1,40 @@
 import "dotenv/config";
 import express from "express";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+function isPrivateAddress(ip) {
+ if(ip.includes(":")){const v=ip.toLowerCase();return v==="::1"||v==="::"||v.startsWith("fc")||v.startsWith("fd")||v.startsWith("fe80:")||v.startsWith("::ffff:127.")||v.startsWith("::ffff:10.")||v.startsWith("::ffff:192.168.");}
+ const p=ip.split(".").map(Number);return p[0]===0||p[0]===10||p[0]===127||p[0]>=224||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)||(p[0]===100&&p[1]>=64&&p[1]<=127);
+}
+async function validatePublicUrl(raw){
+ const u=new URL(raw);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)throw Error("শুধু public HTTP/HTTPS URL ব্যবহার করা যাবে।");
+ if(["localhost","localhost.localdomain"].includes(u.hostname.toLowerCase())||u.hostname.endsWith(".local"))throw Error("লোকাল/প্রাইভেট সাইটে অনুরোধ করা যাবে না।");
+ const literal=isIP(u.hostname),addresses=literal?[{address:u.hostname}]:await lookup(u.hostname,{all:true,verbatim:true});
+ if(!addresses.length||addresses.some(x=>isPrivateAddress(x.address)))throw Error("এই হোস্ট public internet address নয়।");return u;
+}
+async function safeRemoteFetch(raw,maxBytes,kind){
+ let current=raw;
+ for(let hop=0;hop<=3;hop++){
+  const u=await validatePublicUrl(current),response=await fetch(u.href,{redirect:"manual",headers:{"User-Agent":"CarainAI-MediaDiscovery/1.0","Accept":kind==="html"?"text/html":"image/*,video/*,*/*;q=0.5"},signal:AbortSignal.timeout(18000)});
+  if([301,302,303,307,308].includes(response.status)){if(hop===3)throw Error("অনেক redirect হয়েছে।");const loc=response.headers.get("location");if(!loc)throw Error("Redirect URL পাওয়া যায়নি।");current=new URL(loc,u).href;continue;}
+  if(!response.ok)throw Error("সাইট HTTP "+response.status+" দিয়েছে।");
+  const mime=(response.headers.get("content-type")||"").split(";")[0].toLowerCase(),len=Number(response.headers.get("content-length")||0);
+  if(len>maxBytes)throw Error("ফাইল নির্ধারিত সীমার চেয়ে বড়।");
+  if(kind==="html"&&!(/text\/html|application\/xhtml/.test(mime)))throw Error("এটি HTML পেজ নয়।");
+  if(kind==="media"&&!(/^(image|video)\//.test(mime)))throw Error("URL-টি সরাসরি ছবি বা ভিডিও নয়।");
+  const data=Buffer.from(await response.arrayBuffer());if(data.length>maxBytes)throw Error("ফাইল নির্ধারিত সীমার চেয়ে বড়।");
+  return {data,mime,url:u.href};
+ }
+ throw Error("সাইটে সংযোগ করা যায়নি।");
+}
+function extractPageMedia(html,pageUrl){
+ const found=new Set(),add=v=>{try{const u=new URL(v.replaceAll("&amp;","&"),pageUrl);if(["http:","https:"].includes(u.protocol)&&!u.username&&!u.password)found.add(u.href);}catch{}};
+ for(const m of html.matchAll(/<(?:img|source|video)[^>]+(?:src|data-src|data-original|poster)\s*=\s*["']([^"']+)["']/gi))add(m[1]);
+ for(const m of html.matchAll(/<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image|og:video|twitter:image)["'][^>]+content\s*=\s*["']([^"']+)["']/gi))add(m[1]);
+ for(const m of html.matchAll(/<a[^>]+href\s*=\s*["']([^"']+)["']/gi))if(/\.(?:jpe?g|png|gif|webp|avif|mp4|webm|mov|m4v)(?:[?#]|$)/i.test(m[1]))add(m[1]);
+ return [...found];
+}
+
 import path from "path";
 import { fileURLToPath } from "url";
 const app = express();
@@ -53,6 +88,26 @@ app.post("/api/image/translate", rateLimit(10 * 60_000, 20));
 app.use("/api/media-search", rateLimit(60_000, 30));
 app.use("/api/browser-search", rateLimit(60_000, 30));
 app.use("/api/providers/test", rateLimit(60_000, 10));
+
+app.post("/api/learning/scan",rateLimit(60_000,8),async(req,res)=>{
+ try{
+  const start=await validatePublicUrl(String(req.body?.url||"")),origin=start.origin,pending=[start.href],visited=new Set(),media=new Set();
+  while(pending.length&&visited.size<5&&media.size<80){
+   const page=pending.shift();if(visited.has(page))continue;visited.add(page);
+   const result=await safeRemoteFetch(page,2*1024*1024,"html"),html=result.data.toString("utf8");
+   for(const item of extractPageMedia(html,result.url))if(media.size<80)media.add(item);
+   if(visited.size<5)for(const m of html.matchAll(/<a[^>]+href\s*=\s*["']([^"'#]+)["']/gi)){
+    try{const u=new URL(m[1],result.url);u.hash="";if(u.origin===origin&&!visited.has(u.href)&&! /\.(?:pdf|zip|exe|dmg|apk)(?:$|\?)/i.test(u.pathname))pending.push(u.href);}catch{}
+   }
+  }
+  res.json({pagesScanned:visited.size,media:[...media]});
+ }catch(e){res.status(400).json({error:e.message||"সাইট স্ক্যান করা যায়নি।"});}
+});
+app.get("/api/learning/media",rateLimit(60_000,30),async(req,res)=>{
+ try{const result=await safeRemoteFetch(String(req.query.url||""),100*1024*1024,"media");res.set("Content-Type",result.mime);res.set("Content-Length",String(result.data.length));res.set("Content-Disposition","inline");res.set("X-Content-Type-Options","nosniff");res.send(result.data);}
+ catch(e){res.status(400).json({error:e.message||"মিডিয়া ডাউনলোড করা যায়নি।"});}
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 function getGeminiKeys() {
   return ["GEMINI_API_KEY", "GEMINI_API_KEY2", "GEMINI_API_KEY3", "GEMINI_API_KEY4", "GEMINI_API_KEY5"]
