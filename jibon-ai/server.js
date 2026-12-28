@@ -274,6 +274,8 @@ app.post("/api/image", async (req, res) => {
   const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES because the user explicitly requested none. " : "Interpret the complete request and include only the people, animals, objects, and scene elements the user actually requested; do not invent or replace the main subject. ";
   const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Follow the original request literally: " + userPrompt + ". If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
+  // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
+  const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
   const imageKeys = getPollinationsKeys();
   try {
     // Ask Pollinations for models that are explicitly free and Quest-eligible.
@@ -319,10 +321,10 @@ app.post("/api/image", async (req, res) => {
       for (const m of models) {
         const modelId = m.id || m.name || m.model;
         triedModels.add(modelId);
-        const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(modelId) + "&width=1024&height=1024";
+        const url = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent(modelId) + "&width=1024&height=1024&seed=" + imageSeed + "&nologo=true";
         let response;
         try {
-          response = await fetch(url, { headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*" }, signal: AbortSignal.timeout(150000) });
+          response = await fetch(url, { headers: { "Authorization": "Bearer " + entry.key, "Accept": "image/*", "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(150000) });
         } catch (e) { console.warn("Free model request failed:", modelId, e.name); continue; }
         if (response.ok) {
           const contentType = response.headers.get("content-type") || "image/jpeg";
@@ -346,9 +348,9 @@ app.post("/api/image", async (req, res) => {
       const runClassicFree = async () => {
         const waitMs = Math.max(0, classicFreeNextAt - Date.now());
         if (waitMs) await wait(waitMs);
-        const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true";
+        const classicUrl = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=768&height=768&nologo=true&seed=" + imageSeed;
         const request = () => fetch(classicUrl, {
-          headers: { "Accept": "application/json" },
+          headers: { "Accept": "application/json", "Cache-Control": "no-cache" },
           signal: AbortSignal.timeout(90000)
         });
         let response = await request();
