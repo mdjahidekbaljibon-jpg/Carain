@@ -164,6 +164,7 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
     "Never replace the requested subject with a different object, animal, vehicle, person, place, or scene.",
     "Preserve all requested people, species, objects, locations, clothing, colors, counts, poses, actions, camera angle, and background details.",
     "Do not add unrelated subjects or creatively reinterpret the request.",
+    "Never invent an underwater, ocean-floor, aquarium, submarine, or aquatic setting unless the user explicitly asks for it. Never turn an ordinary person, object, animal, or vehicle request into an underwater scene.",
     "If the user asks for a human/person/man/woman/girl/boy/couple, the main subject must be a human being, not a car, machine, animal, or landscape.",
     "If the user asks for an animal or species, preserve that exact species; do not substitute another species.",
     "If the user asks for a vehicle, preserve its exact type; do not substitute a different vehicle type.",
@@ -265,6 +266,10 @@ app.post("/api/image", async (req, res) => {
 
   const noPeople = /(?:no people|without people|no humans|মানুষ ছাড়া|মানুষ ছাড়া|কেউ থাকবে না|কোনো মানুষ নয়|কোনো মানুষ থাকবে না)/i.test(userPrompt);
   let translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, noPeople);
+  // Never send untranslated Bengali/Banglish to an image model: it can hallucinate an unrelated scene.
+  if (/[\\u0980-\\u09FF]/.test(translatedPrompt)) {
+    return res.status(503).json({ error: "ছবির নির্দেশনাটি নির্ভুলভাবে ইংরেজিতে বোঝা যায়নি, তাই ভুল ছবি না দিয়ে থামানো হয়েছে। একই নির্দেশনা আবার চেষ্টা করো।" });
+  }
   // If Gemini translation is unavailable for a Bengali human-photo request, use a clear English fallback.
   if (asksExplicitPerson && !asksCar && !asksBicycle && !asksMotorcycle &&
       /[\u0980-\u09FF]/.test(translatedPrompt)) {
@@ -273,7 +278,7 @@ app.post("/api/image", async (req, res) => {
   const stylePrefix = asksExplicitPerson && relationshipMode === "wife" ? "Tasteful adult wife-themed styling for the explicitly requested person. " : asksExplicitPerson && relationshipMode === "gf" ? "Tasteful adult girlfriend-themed styling for the explicitly requested person. " : "";
   const safetyStyle = asksExplicitPerson && adultMode ? "Tasteful, non-explicit adult fashion/editorial styling; no nudity. " : "";
   const peopleLock = noPeople ? "ABSOLUTELY NO PEOPLE OR HUMAN FIGURES because the user explicitly requested none. " : "Interpret the complete request and include only the people, animals, objects, and scene elements the user actually requested; do not invent or replace the main subject. ";
-  const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Follow the original request literally: " + userPrompt + ". If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
+  const prompt = "Create exactly ONE photorealistic image. COMPOSITION RULES: show one clearly identifiable main subject, centered and fully visible. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "STRICT EXCLUSIONS: no motorcycle, motorbike, bicycle, scooter, hybrid vehicle, vehicle parts merged together, extra vehicle, rider, driver, passenger, or human figure unless the user explicitly requests that exact item/person. Do not add any unrelated object. " + stylePrefix + safetyStyle + "The exact requested scene is: " + translatedPrompt + ". Use this verified English description as the sole scene instruction. Do not reinterpret or add a new environment. If any detail is unclear, keep the main subject correct and simple rather than inventing details.";
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
   const imageKeys = getPollinationsKeys();
