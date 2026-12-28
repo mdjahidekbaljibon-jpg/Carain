@@ -208,6 +208,7 @@ app.post("/api/providers/test", async (req, res) => {
   } catch (err) { res.status(err.status || 502).json({ ok: false, error: err.message || "Gemini connection test failed" }); }
 });
 app.post("/api/chat", async (req, res) => {
+  if (req.body?.apiEnabled?.gemini === false) return res.status(403).json({ error: "Gemini Chat API সেটিংস থেকে বন্ধ করা আছে। আগে চালু করো।" });
   const messages = Array.isArray(req.body?.messages) ? req.body.messages.slice(-20) : [];
   const contents = messages.filter(m => ["user", "assistant"].includes(m.role) && typeof m.content === "string" && m.content.trim())
     .map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content.slice(0, 8000) }] }));
@@ -223,13 +224,13 @@ app.post("/api/chat", async (req, res) => {
     res.status(err.status || 502).json({ error: err.message || "Gemini-র সঙ্গে সংযোগ করা যায়নি।" });
   }
 });
-async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) {
+async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople, allowGemini = true) {
   const cacheKey = String(userPrompt).trim().toLocaleLowerCase() + "|" + subjectLock + "|" + Boolean(noPeople);
   const cached = getUsrsCache(cacheKey);
   if (cached) return cached;
   if (usrsInflight.has(cacheKey)) return usrsInflight.get(cacheKey);
-  const keys = getGeminiKeys();
-  // If Gemini keys are unavailable, continue to the free Google Translate fallback below.
+  const keys = allowGemini ? getGeminiKeys() : [];
+  // If Gemini is disabled or keys are unavailable, continue to the free Google Translate fallback below.
   const instruction = [
     "You are a literal, highly accurate image-prompt translator and subject-preservation specialist.",
     "Understand the user's request in ANY language, including Bengali, Banglish, mixed languages, slang, spelling mistakes, and short commands.",
@@ -338,7 +339,7 @@ app.post("/api/image/translate", async (req, res) => {
     : "MAIN SUBJECT MUST ALWAYS BE A HUMAN PERSON with a realistic human face and body. Human-focused mode is mandatory for every prompt.";
   try {
     // Translate every prompt through the human-focused instruction, including English prompts.
-    const translated = await translateImagePromptToEnglish(prompt, lock, false);
+    const translated = await translateImagePromptToEnglish(prompt, lock, false, req.body?.apiEnabled?.gemini !== false);
     return res.json({ prompt: translated });
   } catch (err) {
     return res.status(502).json({ error: "Gemini দিয়ে ছবির নির্দেশনা অনুবাদ করা যায়নি।" });
@@ -351,7 +352,8 @@ app.post("/api/image", async (req, res) => {
     if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
     if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
     try {
-      const translated = await translateImagePromptToEnglish(userPrompt, "Create exactly the human or subject requested by the user. Preserve the requested age, number, action, pose, clothes and scene. Photorealistic image.", false);
+      if (req.body?.apiEnabled?.uncensored === false) return res.status(403).json({ error: "Uncensored AI Image API বন্ধ করা আছে। Settings থেকে চালু করো অথবা Pollinations নির্বাচন করো।" });
+      const translated = await translateImagePromptToEnglish(userPrompt, "Create exactly the human or subject requested by the user. Preserve the requested age, number, action, pose, clothes and scene. Photorealistic image.", false, req.body?.apiEnabled?.gemini !== false);
       const result = await generateUncensoredImage(translated, String(req.body?.imageModel || "nano-banana-2"));
       return res.json({ ...result, promptLanguage: "English" });
     } catch (err) {
@@ -359,6 +361,7 @@ app.post("/api/image", async (req, res) => {
       return res.status(err.status || 502).json({ error: err.message || "Uncensored AI image generation failed." });
     }
   }
+  if (req.body?.apiEnabled?.pollinations === false) return res.status(403).json({ error: "Pollinations Image API বন্ধ করা আছে। Settings থেকে চালু করো অথবা Uncensored AI নির্বাচন করো।" });
   if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
 
@@ -372,7 +375,7 @@ app.post("/api/image", async (req, res) => {
     ? "MAIN SUBJECT MUST BE THE HUMAN BABY OR CHILD described by the user, with natural child face and body. Never show an animal or vehicle as the main subject."
     : "MAIN SUBJECT MUST ALWAYS BE A HUMAN PERSON, clearly showing a realistic human face and natural human body. This human-centric rule applies to every request. Never make an animal, bird, car, motorcycle, bicycle, machine, or object the main subject.";
   // Translate all prompts so English, Bengali, and Banglish requests follow the same rule.
-  const translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, false);
+  const translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, false, req.body?.apiEnabled?.gemini !== false);
   if (/[\u0980-\u09FF]/.test(translatedPrompt)) {
     return res.status(503).json({ error: "ছবির নির্দেশনাটি নির্ভুলভাবে বোঝা যায়নি, তাই ভুল ছবি না দিয়ে থামানো হয়েছে। একই নির্দেশনা আবার চেষ্টা করো।" });
   }
