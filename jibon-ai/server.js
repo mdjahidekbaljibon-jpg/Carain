@@ -453,7 +453,7 @@ app.post("/api/image", async (req, res) => {
     ? "MAIN SUBJECT MUST BE THE HUMAN BABY OR CHILD described by the user, with natural child face and body. Never show an animal or vehicle as the main subject."
     : "MAIN SUBJECT MUST ALWAYS BE A HUMAN PERSON, clearly showing a realistic human face and natural human body. This human-centric rule applies to every request. Never make an animal, bird, car, motorcycle, bicycle, machine, or object the main subject.";
   // Translate all prompts so English, Bengali, and Banglish requests follow the same rule.
-  const translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, false, req.body?.apiEnabled?.gemini !== false);
+  const translatedPrompt = await translateImagePromptToEnglish(userPrompt, subjectLock, false, req.body?.imageProvider === "gemini" || req.body?.apiEnabled?.gemini !== false);
   if (/[\u0980-\u09FF]/.test(translatedPrompt)) {
     return res.status(503).json({ error: "ছবির নির্দেশনাটি নির্ভুলভাবে বোঝা যায়নি, তাই ভুল ছবি না দিয়ে থামানো হয়েছে। একই নির্দেশনা আবার চেষ্টা করো।" });
   }
