@@ -211,17 +211,60 @@ newKeySlot.onchange=()=>{addKeyHelp.textContent="Environment নাম: "+select
 async function testProvider(id,button,result){button.disabled=true;result.textContent="পরীক্ষা হচ্ছে…";try{const r=await fetch("/api/providers/test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});const d=await r.json();result.textContent=d.ok?"✓ সংযোগ সফল":("✕ "+d.error);result.style.color=d.ok?"#b9f4d2":"#ffb6c7"}catch{result.textContent="সার্ভারের সঙ্গে যোগাযোগ করা যায়নি"}finally{button.disabled=false}}
 async function loadProviders(){const grid=document.getElementById("providergrid"),images=document.getElementById("imageproviders");grid.textContent="লোড হচ্ছে…";try{const data=await fetch("/api/providers").then(r=>r.json());grid.innerHTML="";for(const p of data.providers){const card=document.createElement("article");card.className="provider";const h=document.createElement("h3");h.textContent=p.name;const state=document.createElement("span");state.className="pill "+(p.configured&&p.enabled?"ok":"off");state.textContent=p.configured&&p.enabled?"সেটআপ করা আছে":"API Key যোগ করা বাকি";const env=document.createElement("small");env.textContent="Key: "+p.envName;const model=document.createElement("small");model.textContent="Model: "+p.model;const priority=document.createElement("small");priority.textContent="Fallback priority: "+p.priority;const btn=document.createElement("button");btn.className="test";btn.textContent="Test Connection";const result=document.createElement("div");result.className="provider-result";btn.disabled=!p.configured||!p.enabled;btn.onclick=()=>testProvider(p.id,btn,result);card.append(h,state,env,model,priority,btn,result);grid.appendChild(card)}images.innerHTML="";for(const p of data.image){const card=document.createElement("article");card.className="provider";const h=document.createElement("h3");h.textContent=p.name;const state=document.createElement("span");state.className="pill "+(p.configured?"ok":"off");state.textContent=p.keyCount>0?"Pollinations Key পাওয়া গেছে ("+p.keyCount+")":"Classic Free চালু · প্রতি IP-তে ৪৫ সেকেন্ডে ১টি ছবি";const env=document.createElement("small");env.textContent="Key: "+p.envName;card.append(h,state,env);images.appendChild(card)}}catch(e){grid.textContent="Provider তালিকা লোড হয়নি।"}}
 </script><script src="/local-dream.js"></script><script>
-// Bottom navigation and local chatbot/appearance preferences
+// Independent navigation: keep page sections usable even if another UI initializer fails.
 (function(){
- const nav=document.createElement("nav");nav.className="jibon-bottom-nav";
+ const sections=Array.from(document.querySelectorAll(".section"));
+ const nav=document.createElement("nav");
+ nav.className="jibon-bottom-nav";
  const items=[["chat","⌂","Home"],["history","▤","Chat"],["image","✦","Create"],["profile","♙","Profile"],["settings","⚙","Settings"]];
- items.forEach(([id,ico,label])=>{const b=document.createElement("button");b.dataset.navtab=id;b.innerHTML="<span>"+ico+"</span>"+label;b.onclick=()=>showSection(id);nav.appendChild(b)});document.body.appendChild(nav);
- const originalShow=showSection;window.showSection=function(id){originalShow(id);nav.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.navtab===id));};
- nav.querySelector('[data-navtab="chat"]').classList.add("active");
- const savedBot=JSON.parse(localStorage.getItem("jibonBotSettings")||"{}");
- ["botDisplayName","botPersonality","botResponseStyle","botWelcome"].forEach(id=>{const el=document.getElementById(id);if(el&&savedBot[id])el.value=savedBot[id]});
- document.getElementById("saveBotSettings").onclick=()=>{const data={};["botDisplayName","botPersonality","botResponseStyle","botWelcome"].forEach(id=>data[id]=document.getElementById(id).value);localStorage.setItem("jibonBotSettings",JSON.stringify(data));document.getElementById("botSettingsStatus").textContent="✓ Settings saved on this device."};
- const applyTheme=(mode)=>{document.body.classList.remove("theme-dark","theme-light");const actual=mode==="auto"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):mode;document.body.classList.add("theme-"+actual);document.documentElement.style.colorScheme=actual;document.querySelectorAll("[data-theme]").forEach(x=>x.classList.toggle("selected",x.dataset.theme===mode))};const theme=localStorage.getItem("jibonTheme")||"dark";applyTheme(theme);document.querySelectorAll("[data-theme]").forEach(b=>{b.onclick=()=>{localStorage.setItem("jibonTheme",b.dataset.theme);applyTheme(b.dataset.theme);document.getElementById("appearanceStatus").textContent="✓ "+b.dataset.theme.toUpperCase()+" theme applied and saved."}});if(window.matchMedia){window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(localStorage.getItem("jibonTheme")==="auto")applyTheme("auto")})}
- document.querySelectorAll("[data-chatstyle]").forEach(b=>{b.onclick=()=>{localStorage.setItem("jibonChatStyle",b.dataset.chatstyle);document.querySelectorAll("[data-chatstyle]").forEach(x=>x.classList.toggle("selected",x===b));document.getElementById("appearanceStatus").textContent="✓ Chat style saved."}});
-})();
-</script></body></html>
+ function activateSection(id){
+   if(!sections.some(section=>section.id===id)) return;
+   sections.forEach(section=>section.classList.toggle("active",section.id===id));
+   document.querySelectorAll(".tab[data-tab]").forEach(button=>button.classList.toggle("active",button.dataset.tab===id));
+   nav.querySelectorAll("button").forEach(button=>button.classList.toggle("active",button.dataset.navtab===id));
+   if(id==="manager" && typeof window.loadProviders==="function") window.loadProviders();
+   if(id==="storage" && typeof window.renderImageStorage==="function") window.renderImageStorage();
+ }
+ window.showSection=activateSection;
+ items.forEach(([id,ico,label])=>{
+   const button=document.createElement("button");
+   button.type="button";button.dataset.navtab=id;
+   button.innerHTML="<span>"+ico+"</span>"+label;
+   button.addEventListener("click",()=>activateSection(id));
+   nav.appendChild(button);
+ });
+ document.body.appendChild(nav);
+ document.querySelectorAll(".tab[data-tab]").forEach(button=>{
+   button.addEventListener("click",()=>activateSection(button.dataset.tab));
+ });
+ activateSection("chat");
+ try{
+   const savedBot=JSON.parse(localStorage.getItem("jibonBotSettings")||"{}");
+   ["botDisplayName","botPersonality","botResponseStyle","botWelcome"].forEach(id=>{
+     const el=document.getElementById(id);if(el&&savedBot[id])el.value=savedBot[id];
+   });
+   const save=document.getElementById("saveBotSettings");
+   if(save)save.addEventListener("click",()=>{
+     const data={};["botDisplayName","botPersonality","botResponseStyle","botWelcome"].forEach(id=>{const el=document.getElementById(id);if(el)data[id]=el.value});
+     localStorage.setItem("jibonBotSettings",JSON.stringify(data));
+     const status=document.getElementById("botSettingsStatus");if(status)status.textContent="✓ Settings saved on this device.";
+   });
+   const applyTheme=mode=>{
+     document.body.classList.remove("theme-dark","theme-light");
+     const actual=mode==="auto"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):mode;
+     document.body.classList.add("theme-"+actual);document.documentElement.style.colorScheme=actual;
+     document.querySelectorAll("[data-theme]").forEach(x=>x.classList.toggle("selected",x.dataset.theme===mode));
+   };
+   const theme=localStorage.getItem("jibonTheme")||"dark";applyTheme(theme);
+   document.querySelectorAll("[data-theme]").forEach(button=>button.addEventListener("click",()=>{
+     localStorage.setItem("jibonTheme",button.dataset.theme);applyTheme(button.dataset.theme);
+     const status=document.getElementById("appearanceStatus");if(status)status.textContent="✓ "+button.dataset.theme.toUpperCase()+" theme applied and saved.";
+   }));
+   if(window.matchMedia)window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(localStorage.getItem("jibonTheme")==="auto")applyTheme("auto")});
+   document.querySelectorAll("[data-chatstyle]").forEach(button=>button.addEventListener("click",()=>{
+     localStorage.setItem("jibonChatStyle",button.dataset.chatstyle);
+     document.querySelectorAll("[data-chatstyle]").forEach(x=>x.classList.toggle("selected",x===button));
+     const status=document.getElementById("appearanceStatus");if(status)status.textContent="✓ Chat style saved.";
+   }));
+ }catch(error){console.error("Optional profile/settings initialization failed:",error)}
+})();</script></body></html>
