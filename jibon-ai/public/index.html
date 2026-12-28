@@ -294,7 +294,7 @@ function runGoogleSearch(query){
  script.onerror=()=>{googleCseLoading=false;browserHint.textContent="Google সার্চ লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করো।"};
  document.head.append(script);
 }
-document.getElementById("browserForm")?.addEventListener("submit",e=>{e.preventDefault();const value=browserAddress.value.trim();if(/^https?:\\/\\//i.test(value)||/^[a-z0-9.-]+\\.[a-z]{2,}(?:\\/|$)/i.test(value))openBrowserUrl(value);else runGoogleSearch(value)});
+document.getElementById("browserForm")?.addEventListener("submit",e=>{e.preventDefault();const value=browserAddress.value.trim();if(/^https?:\/\//i.test(value)||/^[a-z0-9.-]+\\.[a-z]{2,}(?:\\/|$)/i.test(value))openBrowserUrl(value);else runGoogleSearch(value)});
 const browserResults=document.getElementById("browserResults");
 function openResultInMiniPlayer(url){
  videoAddress.value=url;browserFrame.style.display="none";browserResults.style.display="block";
