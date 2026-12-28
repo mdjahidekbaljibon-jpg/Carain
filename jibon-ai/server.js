@@ -28,7 +28,25 @@ function getGeminiKeys() {
     .map(name => ({ name, key: process.env[name] }))
     .filter(item => Boolean(item.key));
 }
+
 let geminiKeyIndex = 0;
+// Fast USRS cache: reuse verified translations and collapse simultaneous duplicate prompts.
+const usrsCache = new Map();
+const usrsInflight = new Map();
+const USRS_CACHE_TTL = 24 * 60 * 60 * 1000;
+const USRS_CACHE_MAX = 500;
+function getUsrsCache(key) {
+  const item = usrsCache.get(key);
+  if (!item) return null;
+  if (Date.now() - item.at > USRS_CACHE_TTL) { usrsCache.delete(key); return null; }
+  usrsCache.delete(key); usrsCache.set(key, item);
+  return item.value;
+}
+function setUsrsCache(key, value) {
+  usrsCache.delete(key); usrsCache.set(key, { value, at: Date.now() });
+  while (usrsCache.size > USRS_CACHE_MAX) usrsCache.delete(usrsCache.keys().next().value);
+}
+
 function geminiHeaders(key = getGeminiKeys()[geminiKeyIndex]?.key) {
   if (!key) throw new Error("GEMINI_API_KEY_MISSING");
   return { "Content-Type": "application/json", "x-goog-api-key": key };
@@ -130,6 +148,10 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) {
+  const cacheKey = String(userPrompt).trim().toLocaleLowerCase() + "|" + subjectLock + "|" + Boolean(noPeople);
+  const cached = getUsrsCache(cacheKey);
+  if (cached) return cached;
+  if (usrsInflight.has(cacheKey)) return usrsInflight.get(cacheKey);
   const keys = getGeminiKeys();
   if (!keys.length) return userPrompt;
   const instruction = [
@@ -155,6 +177,7 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
     "EXACT ORIGINAL USER REQUEST: " + userPrompt
   ].join("\n");
   const models = [...new Set([CHAT_MODEL, CHAT_FALLBACK_MODEL].filter(Boolean))];
+  const task = (async () => {
   for (let keyOffset = 0; keyOffset < keys.length; keyOffset++) {
     const keyIndex = (geminiKeyIndex + keyOffset) % keys.length;
     for (const model of models) {
@@ -166,7 +189,7 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
             contents: [{ role: "user", parts: [{ text: instruction }] }],
             generationConfig: { temperature: 0, maxOutputTokens: 500 }
           }),
-          signal: AbortSignal.timeout(22000)
+          signal: AbortSignal.timeout(9000)
         });
         if (!response.ok) {
           if ([401, 403, 429].includes(response.status) && keys.length > 1) {
@@ -179,7 +202,9 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
         const translated = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
         if (translated) {
           geminiKeyIndex = keyIndex;
-          return translated.slice(0, 2200);
+          const result = translated.slice(0, 2200);
+          setUsrsCache(cacheKey, result);
+          return result;
         }
       } catch (err) {
         console.warn("Image prompt translation unavailable:", model, err.name || "error");
@@ -188,6 +213,9 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
   }
   // Keep the exact original request rather than inventing a different subject.
   return userPrompt;
+  })();
+  usrsInflight.set(cacheKey, task);
+  try { return await task; } finally { usrsInflight.delete(cacheKey); }
 }
 
 app.post("/api/image/translate", async (req, res) => {
