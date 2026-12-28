@@ -159,7 +159,7 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
         let reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
         if (!reply) { lastError = Object.assign(new Error("Gemini কোনো উত্তর দেয়নি। আবার চেষ্টা করো।"), { status: 502 }); break; }
         let memoryUpdates = [];
-        const memoryTag = reply.match(/<JIBON_MEMORY>([\\s\\S]*?)<\\/JIBON_MEMORY>/i);
+        const memoryTag = reply.match(/<JIBON_MEMORY>([\s\S]*?)<\/JIBON_MEMORY>/i);
         if (memoryTag) {
           try {
             const parsed = JSON.parse(memoryTag[1]);
