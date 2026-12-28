@@ -162,7 +162,7 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople) 
   if (cached) return cached;
   if (usrsInflight.has(cacheKey)) return usrsInflight.get(cacheKey);
   const keys = getGeminiKeys();
-  if (!keys.length) return userPrompt;
+  // If Gemini keys are unavailable, continue to the free Google Translate fallback below.
   const instruction = [
     "You are a literal, highly accurate image-prompt translator and subject-preservation specialist.",
     "Understand the user's request in ANY language, including Bengali, Banglish, mixed languages, slang, spelling mistakes, and short commands.",
