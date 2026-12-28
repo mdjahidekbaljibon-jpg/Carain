@@ -440,7 +440,6 @@ app.post("/api/image/translate", async (req, res) => {
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
   if (req.body?.imageProvider === "uncensored") return res.status(403).json({ error: "পেইড ছবি তৈরির মডেল এই অ্যাপ থেকে সরানো হয়েছে। শুধু Pollinations Free ব্যবহার করা যাবে।" });
-  if (req.body?.apiEnabled?.pollinations === false) return res.status(403).json({ error: "Pollinations Image API বন্ধ করা আছে। Settings থেকে চালু করো অথবা Uncensored AI নির্বাচন করো।" });
   if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
 
@@ -467,7 +466,8 @@ app.post("/api/image", async (req, res) => {
   const prompt = "Create exactly ONE ultra-photorealistic real-life photograph, not artwork. STYLE LOCK: professional full-frame DSLR photography, natural human skin texture with visible pores and fine details, realistic eyes and hair strands, physically accurate anatomy, natural lighting, true-to-life colors, realistic shadows, authentic photographic depth of field, documentary/editorial photo quality. STRICTLY NO cartoon, anime, illustration, 3D render, CGI, game graphics, painting, drawing, plastic skin, doll face, toy-like appearance, exaggerated eyes, fantasy styling, or artificial smooth surfaces. COMPOSITION RULES: " + framingLock + "FULL-BODY FRAMING IS MANDATORY: show the complete human figure from the very top of the head to the soles of both feet, with both arms, hands, legs and feet fully visible. Use a distant full-length long shot with the camera at least several meters away and a vertical 2:3 portrait frame. Keep the entire person small enough to fit comfortably, occupying only about 55-65 percent of the image height; leave generous empty space above the head and below the feet. Keep the person centered. NEVER crop, cut off, hide, or place outside the frame any part of the head, hair, shoulders, arms, hands, waist, legs, knees, ankles, or feet. Do not use close-up, medium shot, bust shot, waist-up, knee-up, or portrait framing unless the user explicitly asks for it. If the requested pose risks cropping, zoom the camera farther out rather than cropping. PRIMARY SUBJECT LOCK: " + subjectLock + " " + peopleLock + "Follow the user's exact requested human age category, number of people, action, pose, clothing, colors, and setting. Never substitute a car, vehicle, animal, toy, landscape, or object for the requested person. Do not add any car or vehicle unless explicitly present in the user's original request. " + childSubjectPrefix + stylePrefix + safetyStyle + "Human-focused interpretation of the user's original request: " + translatedPrompt + ". The result must look like an unedited real photograph captured by a professional camera; the person is the visual focus and background is simple and relevant.";
   // Unique seed prevents identical prompt URLs from repeatedly serving a cached image.
   const imageSeed = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
-  const imageKeys = getPollinationsKeys();
+  // When the Pollinations toggle is OFF, skip all secret-key models but still try Classic Free.
+  const imageKeys = req.body?.apiEnabled?.pollinations === false ? [] : getPollinationsKeys();
   try {
     const referenceImage = req.body?.referenceImage;
     if (referenceImage?.data) {
