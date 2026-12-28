@@ -299,7 +299,7 @@ app.post("/api/chat", async (req, res) => {
     const ownerName = String(req.body?.ownerName || '').slice(0, 60);
     const latestUserText = [...messages].reverse().find(m => m.role === "user" && typeof m.content === "string")?.content || "";
     let webSources = [];
-    const wantsSearch = /(?:\bsearch\b|\blook\s*up\b|\bfind\s+(?:out|information|latest|news)\b|\bgoogle\b|ইন্টারনেট|অনলাইনে|সার্চ|খুঁজে\s*(?:দাও|বের|দেখ)|সর্বশেষ\s*খবর|তথ্য\s*খুঁজে)/i.test(latestUserText);
+    const wantsSearch = req.body?.webSearchMode === true || /(?:\bsearch\b|\blook\s*up\b|\bfind\s+(?:out|information|latest|news)\b|\bgoogle\b|ইন্টারনেট|অনলাইনে|সার্চ|খুঁজে\s*(?:দাও|বের|দেখ)|সর্বশেষ\s*খবর|তথ্য\s*খুঁজে)/i.test(latestUserText);
     if (wantsSearch && req.body?.apiEnabled?.tavily !== false) {
       webSources = await searchInternet(latestUserText);
       if (webSources.length) {
