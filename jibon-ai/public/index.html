@@ -163,7 +163,7 @@ document.getElementById("chatform").onsubmit=async e=>{
   if(attachedImage){const refThumb=document.createElement("img");refThumb.src=attachedImage.dataUrl;refThumb.style.cssText="width:88px;border-radius:10px;display:block;margin-top:6px";pending.appendChild(refThumb)}
   try{
    const relation=relationshipSelect.value==="wife"?"wife":relationshipSelect.value==="gf"?"girlfriend":"normal";
-   const context=(savedTextReferences?"সেভ করা রেফারেন্স তথ্য (প্রাসঙ্গিক হলে অনুসরণ করো):\n"+savedTextReferences+"\n":"")+(recentVisualContext?("আগের ছবির নির্দেশনা/ধারাবাহিকতা: "+recentVisualContext+"\n"):"");
+   const context=recentVisualContext?("আগের ছবির নির্দেশনা/ধারাবাহিকতা: "+recentVisualContext+"\n"):"";
    const ir=await fetch("/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:context+"এখনকার নির্দিষ্ট নির্দেশনা: "+text,profileName:profile.name,relationshipMode:relation,adultMode:adultToggle.checked,realisticMode:appSettings.realistic,bengaliMode:appSettings.bengali,imageProvider:localStorage.getItem("jibonImageProviderV1")==="gemini"?"gemini":"pollinations",apiEnabled:apiControlPayload()})});
    const idata=await ir.json().catch(()=>({}));if(!ir.ok)throw Error(idata.error||"ছবি তৈরি হয়নি");
    pending.textContent="তোমার নির্দেশনা অনুযায়ী ছবিটি তৈরি হয়েছে ❤️";
