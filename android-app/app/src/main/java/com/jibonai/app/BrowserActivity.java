@@ -13,6 +13,7 @@ import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.CookieManager;
+import android.os.Build;
 import android.net.Uri;
 import android.content.Intent;
 
@@ -39,9 +40,21 @@ public class BrowserActivity extends Activity {
         Button back = new Button(this); back.setText("‹"); bar.addView(back,new LinearLayout.LayoutParams(44,48));
         address = new EditText(this); address.setSingleLine(true); address.setTextColor(Color.WHITE); address.setHintTextColor(Color.LTGRAY); address.setHint("ওয়েব ঠিকানা বা সার্চ"); address.setTextSize(14); bar.addView(address,new LinearLayout.LayoutParams(0,48,1));
         Button go = new Button(this); go.setText("Go"); bar.addView(go,new LinearLayout.LayoutParams(52,48));
-        Button reload = new Button(this); reload.setText("↻"); bar.addView(reload,new LinearLayout.LayoutParams(44,48));
+        Button reload = new Button(this); reload.setText("↻"); bar.addView(reload,new LinearLayout.LayoutParams(40,48));
+        Button dark = new Button(this); dark.setText("☾"); dark.setTextSize(13); bar.addView(dark,new LinearLayout.LayoutParams(48,48));
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
         web = new WebView(this); WebSettings settings = web.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true); settings.setDatabaseEnabled(true); settings.setMediaPlaybackRequiresUserGesture(false); settings.setSupportMultipleWindows(true); settings.setJavaScriptCanOpenWindowsAutomatically(true); settings.setAllowFileAccess(true); settings.setAllowContentAccess(true); settings.setUseWideViewPort(true); settings.setLoadWithOverviewMode(true); settings.setLoadsImagesAutomatically(true);
+        android.content.SharedPreferences browserPrefs = getSharedPreferences("jibon_browser", MODE_PRIVATE);
+        final boolean[] darkEnabled = {browserPrefs.getBoolean("dark_mode", false)};
+        applyDarkMode(settings, darkEnabled[0]);
+        dark.setText(darkEnabled[0] ? "☀" : "☾");
+        dark.setOnClickListener(v -> {
+            darkEnabled[0] = !darkEnabled[0];
+            browserPrefs.edit().putBoolean("dark_mode", darkEnabled[0]).apply();
+            applyDarkMode(settings, darkEnabled[0]);
+            dark.setText(darkEnabled[0] ? "☀" : "☾");
+            web.reload();
+        });
         CookieManager cookieManager = CookieManager.getInstance(); cookieManager.setAcceptCookie(true); cookieManager.setAcceptThirdPartyCookies(web, true);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -66,6 +79,12 @@ public class BrowserActivity extends Activity {
         address.setOnEditorActionListener((v,action,event)->{web.loadUrl(normalize(address.getText().toString()));return true;});
         reload.setOnClickListener(v->web.reload());
         String initial=getIntent().getStringExtra("url"); if(state!=null)web.restoreState(state); else web.loadUrl(normalize(initial));
+    }
+    private void applyDarkMode(WebSettings settings, boolean enabled) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            settings.setForceDark(enabled ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
+            if (Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(enabled);
+        }
     }
     @Override protected void onSaveInstanceState(Bundle out){if(web!=null)web.saveState(out);super.onSaveInstanceState(out);}
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
