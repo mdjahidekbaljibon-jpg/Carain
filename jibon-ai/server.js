@@ -414,7 +414,8 @@ app.post("/api/image/translate", async (req, res) => {
 });
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
-  if (req.body?.imageProvider === "uncensored") {
+  if (req.body?.imageProvider === "uncensored") return res.status(403).json({ error: "পেইড ছবি তৈরির মডেল এই অ্যাপ থেকে সরানো হয়েছে। শুধু Pollinations Free ব্যবহার করা যাবে।" });
+  if (false) {
     if (req.body?.referenceImage?.data) return res.status(400).json({ error: "মুখের Reference Photo এখন Pollinations Image Edit-এর মাধ্যমে ব্যবহার করা যাচ্ছে। ছবি তৈরি করার আগে API হিসেবে Pollinations Free নির্বাচন করো।" });
     if (!process.env.UNCENSORED_API_KEY) return res.status(503).json({ error: "Render Environment-এ UNCENSORED_API_KEY যোগ করো।" });
     if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
