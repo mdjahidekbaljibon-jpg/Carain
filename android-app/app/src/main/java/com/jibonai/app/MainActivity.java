@@ -101,8 +101,7 @@ public class MainActivity extends Activity {
     private void checkForAppUpdate() {
         android.content.SharedPreferences prefs = getSharedPreferences("jibon_updates", MODE_PRIVATE);
         long lastCheck = prefs.getLong("last_check", 0L);
-        if (System.currentTimeMillis() - lastCheck < 24L * 60L * 60L * 1000L) return;
-        prefs.edit().putLong("last_check", System.currentTimeMillis()).apply();
+        if (System.currentTimeMillis() - lastCheck < 6L * 60L * 60L * 1000L) return;
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
@@ -112,6 +111,7 @@ public class MainActivity extends Activity {
                 connection.setReadTimeout(8000);
                 connection.setRequestProperty("Accept", "application/vnd.github+json");
                 if (connection.getResponseCode() != 200) return;
+                prefs.edit().putLong("last_check", System.currentTimeMillis()).apply();
                 java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream()));
                 StringBuilder body = new StringBuilder();
                 String line;
@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
                         .setMessage("নতুন ভার্সন " + tag + " পাওয়া গেছে। আপডেট করলে নতুন ফিচার ও বাগ ফিক্স পাবে।")
                         .setNegativeButton("পরে", (dialog, which) -> {})
                         .setPositiveButton("Update", (dialog, which) -> {
-                            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mdjahidekbaljibon-jpg/Carain/releases/latest/download/Jibon-AI.apk"));
+                            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mdjahidekbaljibon-jpg/Carain/releases/latest/download/app-debug.apk"));
                             startActivity(intent);
                         }).show());
                 }
