@@ -208,6 +208,39 @@ app.get("/api/uncensored/balance", async (_req, res) => {
   } catch (err) { res.status(err.status || 502).json({ ok: false, configured: Boolean(process.env.UNCENSORED_API_KEY), error: err.message }); }
 });
 
+app.get("/api/pollinations/credits", async (_req, res) => {
+  const names = ["POLLINATIONS_API_KEY", "POLLINATIONS_API_KEY2", "POLLINATIONS_API_KEY3"];
+  const accounts = await Promise.all(names.map(async (name, index) => {
+    const key = process.env[name];
+    const base = { id: index + 1, label: "অ্যাকাউন্ট " + (index + 1), configured: Boolean(key), valid: false, freeBalance: null, percent: null };
+    if (!key) return base;
+    try {
+      const headers = { Authorization: "Bearer " + key, Accept: "application/json" };
+      const [keyResponse, balanceResponse] = await Promise.all([
+        fetch("https://gen.pollinations.ai/account/key", { headers, signal: AbortSignal.timeout(10000) }),
+        fetch("https://gen.pollinations.ai/account/balance", { headers, signal: AbortSignal.timeout(10000) })
+      ]);
+      const keyInfo = keyResponse.ok ? await keyResponse.json() : null;
+      const balanceInfo = balanceResponse.ok ? await balanceResponse.json() : null;
+      base.valid = Boolean(keyInfo?.valid);
+      if (balanceInfo) {
+        // Show only the free/quest tier, never paid balance.
+        const free = balanceInfo.accountBalance?.tier;
+        const keyBudget = keyInfo?.pollenBudget;
+        const remaining = keyBudget != null ? balanceInfo.balance : free;
+        if (Number.isFinite(Number(remaining))) base.freeBalance = Number(remaining);
+        if (keyBudget != null && Number(keyBudget) > 0 && base.freeBalance != null) {
+          base.percent = Math.round(Math.max(0, Math.min(100, base.freeBalance / Number(keyBudget) * 100)));
+        }
+      }
+      if (!keyResponse.ok && keyResponse.status === 401) base.valid = false;
+      base.balanceReadable = Boolean(balanceInfo);
+    } catch (error) { base.error = "সংযোগ সমস্যা"; }
+    return base;
+  }));
+  res.set("Cache-Control", "no-store");
+  res.json({ accounts });
+});
 app.get("/api/status", (_req, res) => {
   const ready = getGeminiKeys().length > 0;
   const imageReady = true;
