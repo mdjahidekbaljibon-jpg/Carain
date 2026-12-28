@@ -48,8 +48,8 @@ function rateLimit(windowMs, maxRequests) {
   };
 }
 app.use("/api/chat", rateLimit(60_000, 35));
-app.use("/api/image", rateLimit(10 * 60_000, 12));
-app.use("/api/image/translate", rateLimit(10 * 60_000, 20));
+app.post("/api/image", rateLimit(10 * 60_000, 12));
+app.post("/api/image/translate", rateLimit(10 * 60_000, 20));
 app.use("/api/media-search", rateLimit(60_000, 30));
 app.use("/api/browser-search", rateLimit(60_000, 30));
 app.use("/api/providers/test", rateLimit(60_000, 10));
