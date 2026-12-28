@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "Jibon AI",
+  "short_name": "Jibon AI",
+  "description": "তোমার ব্যক্তিগত AI সঙ্গী",
+  "lang": "bn",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#211044",
+  "theme_color": "#7133b7",
+  "icons": [
+    {
+      "src": "/icons/jibon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/jibon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
