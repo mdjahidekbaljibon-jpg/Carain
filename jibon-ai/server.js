@@ -343,17 +343,17 @@ async function translateImagePromptToEnglish(userPrompt, subjectLock, noPeople, 
     "You are a literal, highly accurate image-prompt translator and subject-preservation specialist.",
     "Understand the user's request in ANY language, including Bengali, Banglish, mixed languages, slang, spelling mistakes, and short commands.",
     "Translate it into clear, detailed English for an image-generation model.",
-    "HUMAN-FOCUSED EXAMPLES: Bengali: একটি ছোট বাচ্চা লাল জামা পরে বাগানে দাঁড়িয়ে আছে => A human child standing in a garden wearing a red shirt. Main subject: the child.",
-    "Banglish: ekjon meye sada dress pore hashche => One human woman smiling in a white dress. Main subject: the woman.",
+    "Examples: Bengali: একটি লাল গাড়ি => A red car. Banglish: ekta sada biral => A white cat. Bengali: একজন মেয়ে বাগানে দাঁড়িয়ে আছে => A woman standing in a garden. Preserve the exact subject in each request.",
+    "Translate only the user requested subject and details. Do not carry details from examples into the answer.",
     "Bengali: একজন ছেলে সাইকেল চালাচ্ছে => A human boy riding a bicycle. Main subject: the boy; the bicycle is secondary.",
-    "Examples teach only how to preserve human identity, age, clothing, action, and setting. Never copy an example's subject or details into a different request.",
+    "Preserve requested subject identity or category, quantity, action, pose, clothing, color, camera angle, location, lighting, and background.",
     "SUBJECT PRESERVATION: identify the exact main subject requested, whether person, animal, vehicle, object, food, building, landscape, or scene. Keep that subject dominant and never replace it with a different category.",
     "If the user requests people, preserve their exact number, identity cues, age category, pose, clothing, and role. If no people are requested, do not add people.",
     "If an animal, vehicle, object, product, food, building, or landscape is requested, make that exact subject the main focus. Do not demote it to a background detail.",
-    "Understand Bengali, Banglish, English, mixed languages, slang, spelling mistakes, and short commands. Preserve requested human age category, number of people, action, pose, clothing, colors, camera angle, location, lighting, and background.",
-    "Do not change a requested baby into an adult, a woman into a man, or a single person into a group. Keep natural, anatomically correct human faces and bodies.",
-    "Do not invent underwater, ocean-floor, aquarium, or unrelated settings. If no setting is specified, choose a simple natural photographic setting that supports the human subject.",
-    "Return only the final English human-focused image prompt.",
+    "Understand Bengali, Banglish, English, mixed languages, slang, spelling mistakes, and short commands. Preserve the requested subject category and all stated attributes, including age when a person is requested.",
+    "Do not change the requested subject, quantity, or age category. Keep anatomy and physical details accurate when living beings are requested.",
+    "Do not invent unrelated settings. If no setting is specified, choose a simple natural setting suitable for the requested subject.",
+    "Return only the final English prompt, with no explanation or alternatives.",
     "Return only the final English prompt, with no explanation or alternatives.",
     "SUBJECT LOCK: " + subjectLock,
     "PEOPLE RULE: " + (noPeople ? "Do not include any people unless explicitly requested." : "Include the requested people exactly; do not replace them or omit them."),
@@ -440,7 +440,7 @@ app.post("/api/image/translate", async (req, res) => {
   const prompt = String(req.body?.prompt || "").trim();
   if (!prompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (prompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
-  const asksChild = /(\\b(baby|babies|infant|toddler|child|children|kid|kids)\\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(prompt);
+  const asksChild = /(\b(baby|babies|infant|toddler|child|children|kid|kids)\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(prompt);
   const lock = asksChild
     ? "If a human baby or child is requested, preserve that exact child as the main subject and age category."
     : "Preserve the exact main subject requested by the user; do not force a human subject or change the subject category.";
@@ -455,6 +455,8 @@ app.post("/api/image/translate", async (req, res) => {
 app.post("/api/image", async (req, res) => {
   const userPrompt = String(req.body?.prompt || "").trim();
   if (req.body?.imageProvider === "uncensored") return res.status(403).json({ error: "পেইড ছবি তৈরির মডেল এই অ্যাপ থেকে সরানো হয়েছে। শুধু Pollinations Free ব্যবহার করা যাবে।" });
+  if (req.body?.imageProvider === "gemini" && req.body?.apiEnabled?.gemini === false) return res.status(403).json({ error: "Gemini Image API সেটিংস থেকে বন্ধ করা আছে। আগে চালু করো।" });
+  if (req.body?.imageProvider !== "gemini" && req.body?.apiEnabled?.pollinations === false) return res.status(403).json({ error: "Pollinations Image API সেটিংস থেকে বন্ধ করা আছে। আগে চালু করো অথবা অন্য সক্রিয় provider বেছে নাও।" });
   if (!userPrompt) return res.status(400).json({ error: "ছবির বর্ণনা লিখুন।" });
   if (userPrompt.length > 2600) return res.status(400).json({ error: "প্রম্পট ২৬০০ অক্ষরের মধ্যে রাখুন।" });
 
@@ -462,7 +464,8 @@ app.post("/api/image", async (req, res) => {
   const adultMode = req.body?.adultMode === true;
   const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
 
-  // This app is intentionally human-centric: every request produces a human-focused image.
+  // Preserve the exact requested subject instead of forcing every image to contain a person.
+  const asksChild = /(\b(baby|babies|infant|toddler|child|children|kid|kids)\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(userPrompt);
   const asksHuman = /(\\b(woman|women|man|men|person|people|girl|girls|boy|boys|couple|human|portrait|model)\\b|মেয়ে|মেয়ে|নারী|পুরুষ|মানুষ|ছেলে|দম্পতি|যুগল|মডেল)/i.test(userPrompt);
   const subjectLock = asksChild
     ? "If a human baby or child is requested, preserve that exact child as the main subject and age category."
