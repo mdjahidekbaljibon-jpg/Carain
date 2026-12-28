@@ -287,6 +287,17 @@ async function searchInternet(query) {
   if (!response.ok) throw Object.assign(new Error(data.detail || data.message || "Internet Search ব্যর্থ হয়েছে।"), { status: response.status });
   return (data.results || []).slice(0, 6).map(item => ({ title: String(item.title || "ওয়েব ফলাফল").slice(0, 240), url: String(item.url || ""), content: String(item.content || "").slice(0, 1800), score: item.score }));
 }
+app.get("/api/browser-search", async (req, res) => {
+  const query = String(req.query.q || "").trim().slice(0, 180);
+  if (!query) return res.status(400).json({ error: "YouTube-এ কী খুঁজবে লিখো।" });
+  try {
+    const results = await searchInternet("site:youtube.com/watch " + query);
+    res.set("Cache-Control", "no-store");
+    res.json({ results: results.filter(item => /youtube\\.com\\/(?:watch|shorts)/i.test(item.url)).slice(0, 6) });
+  } catch (error) {
+    res.status(error.status || 502).json({ error: error.message || "YouTube সার্চ করা যাচ্ছে না।" });
+  }
+});
 app.post("/api/chat", async (req, res) => {
   if (req.body?.apiEnabled?.gemini === false) return res.status(403).json({ error: "Gemini Chat API সেটিংস থেকে বন্ধ করা আছে। আগে চালু করো।" });
   const messages = Array.isArray(req.body?.messages) ? req.body.messages.slice(-20) : [];
