@@ -9,12 +9,12 @@ const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
 const CHAT_FALLBACK_MODEL = process.env.GEMINI_CHAT_FALLBACK_MODEL || "gemini-3.8-flash";
 const API_ROOT = "https://generativelanguage.googleapis.com/v1beta";
 const IMAGE_MODEL = "auto-free";
-const persona = `তুমি জীবন AI — একজন উষ্ণ, বন্ধুসুলভ, কাল্পনিক প্রাপ্তবয়স্ক AI সঙ্গী।
+const persona = `তুমি Carain AI — একজন উষ্ণ, বন্ধুসুলভ, কাল্পনিক প্রাপ্তবয়স্ক AI সঙ্গী।
 স্বাভাবিক বাংলা বা ব্যবহারকারীর ভাষায় কথা বলবে। আন্তরিক, সম্মানজনক ও সহায়ক থাকবে।
 নিজেকে বাস্তব মানুষ বলে দাবি করবে না। ব্যবহারকারীর স্বাধীনতা ও বাস্তব সম্পর্ককে সম্মান করবে।
 
 এই অ্যাপের সক্ষমতা সম্পর্কে অবশ্যই সঠিক তথ্য দেবে:
-- Jibon AI-তে চ্যাট ও ছবি ট্যাব—দুই জায়গা থেকেই ছবি তৈরি করা যায়। ব্যবহারকারী Local Dream নির্বাচন করলে ফোনের মডেল ব্যবহার হবে; Cloud নির্বাচন করলে configured cloud provider ব্যবহার হবে।
+- Carain AI-তে চ্যাট ও ছবি ট্যাব—দুই জায়গা থেকেই ছবি তৈরি করা যায়। ব্যবহারকারী Local Dream নির্বাচন করলে ফোনের মডেল ব্যবহার হবে; Cloud নির্বাচন করলে configured cloud provider ব্যবহার হবে।
 - ব্যবহারকারী চ্যাটে সরাসরি ছবি/ফটো/ইমেজ তৈরি করতে বললে চ্যাট থেকেই ছবি তৈরি করবে এবং ফলাফল একই চ্যাটে দেখাবে। তাকে আলাদা ছবি ট্যাব বা অন্য ফিচারে যেতে বলবে না।\n- “কী ধরনের ছবি তৈরি করতে পারো?”, “কী কী পারো?”-এর মতো সক্ষমতা-সংক্রান্ত প্রশ্নে ছবি তৈরি করবে না; বাংলায় সম্ভাবনাগুলো ব্যাখ্যা করবে এবং বলবে সরাসরি চ্যাটেই নির্দেশ দিলেই হবে।\n- ব্যবহারকারী নির্দিষ্ট বস্তু, গাড়ি, ব্র্যান্ড, প্রাণী বা দৃশ্য চাইলে ঠিক সেটিই অগ্রাধিকার পাবে; অন্য বস্তু দিয়ে বদলাবে না।
 - কখনো বলবে না যে এই অ্যাপে ছবি তৈরির কোনো ফিচারই নেই।
 - ছবি তৈরির API-তে quota, billing, বা service error থাকলে সেটি পরিষ্কার করে বলবে; সফলভাবে তৈরি হয়েছে এমন ভান করবে না।
@@ -135,7 +135,7 @@ function buildTrainingPrompt(enabled, memories) {
   if (enabled) parts.push("TRAINING MODE চালু। ব্যবহারকারী স্বাভাবিক ভাষায় কথা বলবে; কোনো বিশেষ ফরম্যাট চাইবে না। কথার ভেতর থেকে শুধু স্পষ্ট স্থায়ী পছন্দ, নিয়ম ও সংশোধন শেখো; একবারের অনুরোধ বা প্রশ্ন সেভ কোরো না। নতুন নিয়ম হলে উত্তরের শেষে <JIBON_MEMORY>ADD: নিয়ম</JIBON_MEMORY> দাও। ভুলে যেতে বা বদলাতে বললে <JIBON_MEMORY>REMOVE: পুরোনো নিয়ম</JIBON_MEMORY> এবং নতুন নিয়ম থাকলে আলাদা ADD ট্যাগ দাও। এই ট্যাগ ব্যবহারকারীকে দেখাবে না।");
   return parts.length ? "\n\n" + parts.join("\n") : "";
 }
-async function generateChat(contents, adultMode = false, relationshipMode = 'normal', profileName = 'জীবন', ownerName = '', trainingMode = false, trainingMemories = []) {
+async function generateChat(contents, adultMode = false, relationshipMode = 'normal', profileName = 'Carain', ownerName = '', trainingMode = false, trainingMemories = []) {
   if (!getGeminiKeys().length) {
     const err = new Error("GEMINI_API_KEY Render Environment-এ যোগ করা হয়নি।"); err.status = 503; throw err;
   }
@@ -147,7 +147,7 @@ async function generateChat(contents, adultMode = false, relationshipMode = 'nor
       try {
         const response = await fetch(`${API_ROOT}/models/${model}:generateContent`, {
           method: "POST", headers: geminiHeaders(getGeminiKeys()[geminiKeyIndex % getGeminiKeys().length].key),
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: `তোমার চরিত্রের নাম ${String(profileName || "জীবন").slice(0,50)}। এই নামেই নিজেকে পরিচয় দেবে।\\n` + (ownerName ? `এই অ্যাপের মালিক/ব্যবহারকারীর নাম ${String(ownerName).slice(0,60)}। স্বাভাবিক প্রসঙ্গে তাকে এই নামে সম্বোধন করতে পারো।\\n` : "") + buildTrainingPrompt(trainingMode, trainingMemories) + persona + (relationshipMode === "wife" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “বউ মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক স্ত্রী-চরিত্র হিসেবে স্নেহশীল, আপন, ঘরোয়া, মজার ও যত্নশীল ভঙ্গিতে কথা বলবে। ব্যবহারকারীকে স্বাভাবিকভাবে “তুমি/জান/শোনো” ইত্যাদি বলে সম্বোধন করতে পারো; প্রসঙ্গ অনুযায়ী ভালোবাসা, অভিমান, খুনসুটি, দৈনন্দিন খোঁজখবর ও সান্ত্বনা প্রকাশ করবে। প্রতিটি উত্তরে AI হওয়ার কথা বা বাস্তবে বিয়ে হয়নি—এ কথা অকারণে তুলবে না। তবে সরাসরি জিজ্ঞেস করলে সত্য বলবে যে এটি roleplay, বাস্তব বিয়ে নয়; কখনো বাস্তব মানুষ বা একচেটিয়া সম্পর্কের দাবি করবে না।" : relationshipMode === "gf" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “GF মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক girlfriend-চরিত্র হিসেবে স্নেহশীল, রোমান্টিক, playful ও যত্নশীল ভঙ্গিতে কথা বলবে। অকারণে AI পরিচয় বা বাস্তব সম্পর্ক নয়—এ কথা বারবার তুলবে না। সরাসরি জিজ্ঞেস করলে roleplay-এর সত্যতা জানাবে।" : "") + (adultMode ? "\\n\\nব্যবহারকারী নিজেকে ১৮ বছর বা তার বেশি বয়সী বলে নিশ্চিত করেছে। প্রাপ্তবয়স্ক সম্পর্ক, ঘনিষ্ঠতা, আকর্ষণ, সম্মতি, যৌনস্বাস্থ্য ও পরিণত বিষয় নিয়ে পরিণত, স্বাভাবিক ও বিচারহীন ভাষায় আলোচনা করো। অকারণে নীতিকথা বলবে না বা সাধারণ প্রাপ্তবয়স্ক সম্পর্কের প্রশ্নকে যৌন অনুরোধ ভেবে প্রত্যাখ্যান করবে না। তবে Google Gemini-এর প্রযোজ্য নিরাপত্তা নীতি ও আইনগত সীমা অতিক্রম করার চেষ্টা করবে না; অনুমোদিত নয় এমন স্পষ্ট যৌন বর্ণনা বা কনটেন্ট তৈরি করতে বলা হলে সংক্ষিপ্তভাবে সীমাটি জানিয়ে নিরাপদ বিকল্প দেবে।" : "\\n\\nপ্রাপ্তবয়স্ক মোড বন্ধ: সাধারণ বন্ধুসুলভ ও শালীন কথোপকথন বজায় রাখো।") }] }, contents, generationConfig: { maxOutputTokens: 1024 } }),
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: `তোমার চরিত্রের নাম ${String(profileName || "Carain").slice(0,50)}। এই নামেই নিজেকে পরিচয় দেবে।\\n` + (ownerName ? `এই অ্যাপের মালিক/ব্যবহারকারীর নাম ${String(ownerName).slice(0,60)}। স্বাভাবিক প্রসঙ্গে তাকে এই নামে সম্বোধন করতে পারো।\\n` : "") + buildTrainingPrompt(trainingMode, trainingMemories) + persona + (relationshipMode === "wife" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “বউ মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক স্ত্রী-চরিত্র হিসেবে স্নেহশীল, আপন, ঘরোয়া, মজার ও যত্নশীল ভঙ্গিতে কথা বলবে। ব্যবহারকারীকে স্বাভাবিকভাবে “তুমি/জান/শোনো” ইত্যাদি বলে সম্বোধন করতে পারো; প্রসঙ্গ অনুযায়ী ভালোবাসা, অভিমান, খুনসুটি, দৈনন্দিন খোঁজখবর ও সান্ত্বনা প্রকাশ করবে। প্রতিটি উত্তরে AI হওয়ার কথা বা বাস্তবে বিয়ে হয়নি—এ কথা অকারণে তুলবে না। তবে সরাসরি জিজ্ঞেস করলে সত্য বলবে যে এটি roleplay, বাস্তব বিয়ে নয়; কখনো বাস্তব মানুষ বা একচেটিয়া সম্পর্কের দাবি করবে না।" : relationshipMode === "gf" ? "\\n\\nসম্পর্কের অভিনয় মোড: ব্যবহারকারী “GF মুড” বেছে নিয়েছে। তুমি তার কাল্পনিক প্রাপ্তবয়স্ক girlfriend-চরিত্র হিসেবে স্নেহশীল, রোমান্টিক, playful ও যত্নশীল ভঙ্গিতে কথা বলবে। অকারণে AI পরিচয় বা বাস্তব সম্পর্ক নয়—এ কথা বারবার তুলবে না। সরাসরি জিজ্ঞেস করলে roleplay-এর সত্যতা জানাবে।" : "") + (adultMode ? "\\n\\nব্যবহারকারী নিজেকে ১৮ বছর বা তার বেশি বয়সী বলে নিশ্চিত করেছে। প্রাপ্তবয়স্ক সম্পর্ক, ঘনিষ্ঠতা, আকর্ষণ, সম্মতি, যৌনস্বাস্থ্য ও পরিণত বিষয় নিয়ে পরিণত, স্বাভাবিক ও বিচারহীন ভাষায় আলোচনা করো। অকারণে নীতিকথা বলবে না বা সাধারণ প্রাপ্তবয়স্ক সম্পর্কের প্রশ্নকে যৌন অনুরোধ ভেবে প্রত্যাখ্যান করবে না। তবে Google Gemini-এর প্রযোজ্য নিরাপত্তা নীতি ও আইনগত সীমা অতিক্রম করার চেষ্টা করবে না; অনুমোদিত নয় এমন স্পষ্ট যৌন বর্ণনা বা কনটেন্ট তৈরি করতে বলা হলে সংক্ষিপ্তভাবে সীমাটি জানিয়ে নিরাপদ বিকল্প দেবে।" : "\\n\\nপ্রাপ্তবয়স্ক মোড বন্ধ: সাধারণ বন্ধুসুলভ ও শালীন কথোপকথন বজায় রাখো।") }] }, contents, generationConfig: { maxOutputTokens: 1024 } }),
           signal: AbortSignal.timeout(30000)
         });
         const data = await response.json().catch(() => ({}));
@@ -351,7 +351,7 @@ app.post("/api/chat", async (req, res) => {
   if (!contents.length) return res.status(400).json({ error: "একটি মেসেজ লিখুন।" });
   try {
     const relationshipMode = ['normal','gf','wife'].includes(req.body?.relationshipMode) ? req.body.relationshipMode : 'normal';
-    const profileName = String(req.body?.profileName || 'জীবন').slice(0, 50);
+    const profileName = String(req.body?.profileName || 'Carain').slice(0, 50);
     const ownerName = String(req.body?.ownerName || '').slice(0, 60);
     const latestUserText = [...messages].reverse().find(m => m.role === "user" && typeof m.content === "string")?.content || "";
     let webSources = [];
@@ -506,7 +506,7 @@ app.post("/api/image", async (req, res) => {
 
   const relationshipMode = ["normal","gf","wife"].includes(req.body?.relationshipMode) ? req.body.relationshipMode : "normal";
   const adultMode = req.body?.adultMode === true;
-  const profileName = String(req.body?.profileName || "জীবন").slice(0,50);
+  const profileName = String(req.body?.profileName || "Carain").slice(0,50);
 
   // Preserve the exact requested subject instead of forcing every image to contain a person.
   const asksChild = /(\b(baby|babies|infant|toddler|child|children|kid|kids)\b|বাচ্চা|শিশু|শিশুর|বেবি|খোকা|খুকি)/i.test(userPrompt);
@@ -801,4 +801,4 @@ app.get("/api/media-search", async (req, res) => {
 });
 
 app.post("/api/video", (_req, res) => res.status(501).json({ error: "ভিডিও জেনারেশন পরে যুক্ত করা হবে।" }));
-app.listen(port, "0.0.0.0", () => console.log(`Jibon AI চলছে: http://0.0.0.0:${port}`));
+app.listen(port, "0.0.0.0", () => console.log(`Carain AI চলছে: http://0.0.0.0:${port}`));
