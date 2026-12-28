@@ -12,6 +12,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.CookieManager;
 import android.net.Uri;
 import android.content.Intent;
 
@@ -40,7 +41,8 @@ public class BrowserActivity extends Activity {
         Button go = new Button(this); go.setText("Go"); bar.addView(go,new LinearLayout.LayoutParams(52,48));
         Button reload = new Button(this); reload.setText("↻"); bar.addView(reload,new LinearLayout.LayoutParams(44,48));
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
-        web = new WebView(this); WebSettings settings = web.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true); settings.setDatabaseEnabled(true); settings.setMediaPlaybackRequiresUserGesture(false); settings.setSupportMultipleWindows(false); settings.setLoadsImagesAutomatically(true);
+        web = new WebView(this); WebSettings settings = web.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true); settings.setDatabaseEnabled(true); settings.setMediaPlaybackRequiresUserGesture(false); settings.setSupportMultipleWindows(true); settings.setJavaScriptCanOpenWindowsAutomatically(true); settings.setAllowFileAccess(true); settings.setAllowContentAccess(true); settings.setUseWideViewPort(true); settings.setLoadWithOverviewMode(true); settings.setLoadsImagesAutomatically(true);
+        CookieManager cookieManager = CookieManager.getInstance(); cookieManager.setAcceptCookie(true); cookieManager.setAcceptThirdPartyCookies(web, true);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url == null) return false;
@@ -51,7 +53,13 @@ public class BrowserActivity extends Activity {
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){ address.setText(url); }
         });
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                WebView popup = new WebView(BrowserActivity.this); popup.getSettings().setJavaScriptEnabled(true);
+                popup.setWebViewClient(new WebViewClient(){ @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){ web.loadUrl(url); view.stopLoading(); view.destroy(); } });
+                WebView.WebViewTransport transport=(WebView.WebViewTransport)resultMsg.obj; transport.setWebView(popup); resultMsg.sendToTarget(); return true;
+            }
+        });
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
         back.setOnClickListener(v->{if(web.canGoBack())web.goBack();else finish();});
         go.setOnClickListener(v->web.loadUrl(normalize(address.getText().toString())));
