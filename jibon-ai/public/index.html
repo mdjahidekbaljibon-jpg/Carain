@@ -140,7 +140,8 @@ document.getElementById("chatform").onsubmit=async e=>{
  const directImageRequest=((hasImageWord||concreteSubject)&&hasCreateWord&&!capabilityQuestion)||(hasImageWord&&concreteSubject&&!capabilityQuestion);
  const imageIntent=appSettings.image&&(!!attachedImage||directImageRequest||/^(একটা\s*)?(ছবি|ফটো|পিকচার|ইমেজ|image|photo|picture)\s*$/i.test(text)||(continuingImage&&visualChange));
  if(imageIntent){
-  const pending=bubble("তোমার নির্দেশ অনুযায়ী ছবি তৈরি হচ্ছে…","bot");\n  if(attachedImage){const refThumb=document.createElement("img");refThumb.src=attachedImage.dataUrl;refThumb.style.cssText="width:88px;border-radius:10px;display:block;margin-top:6px";pending.appendChild(refThumb)}
+  const pending=bubble("তোমার নির্দেশ অনুযায়ী ছবি তৈরি হচ্ছে…","bot");
+  if(attachedImage){const refThumb=document.createElement("img");refThumb.src=attachedImage.dataUrl;refThumb.style.cssText="width:88px;border-radius:10px;display:block;margin-top:6px";pending.appendChild(refThumb)}
   try{
    const relation=relationshipSelect.value==="wife"?"wife":relationshipSelect.value==="gf"?"girlfriend":"normal";
    const savedTextReferences=profile.references.filter(x=>x.type==="text").map(x=>x.content).filter(Boolean).join("\n");const context=(savedTextReferences?"সেভ করা রেফারেন্স তথ্য (প্রাসঙ্গিক হলে অনুসরণ করো):\n"+savedTextReferences+"\n":"")+(recentVisualContext?("আগের ছবির নির্দেশনা/ধারাবাহিকতা: "+recentVisualContext+"\n"):"");
