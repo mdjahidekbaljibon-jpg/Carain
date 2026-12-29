@@ -1,5 +1,9 @@
 name: Build Vivo AI Camera APK
 on:
+  push:
+    paths:
+      - 'Vivo-AI-Camera-X6728/**'
+      - '.github/workflows/build-vivo-ai-camera.yml'
   workflow_dispatch:
 jobs:
   build:
