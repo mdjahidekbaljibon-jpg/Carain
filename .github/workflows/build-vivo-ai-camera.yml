@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -15,12 +17,15 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle -p Vivo-AI-Camera-X6728 assembleDebug
+        run: gradle --no-daemon --stacktrace -p Vivo-AI-Camera-X6728 assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: VivoAICamera-X6728-debug-apk
           path: Vivo-AI-Camera-X6728/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
